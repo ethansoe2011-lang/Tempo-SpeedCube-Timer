@@ -1,16 +1,16 @@
-import type { Account } from '../lib/auth';
+import type { RemoteUser } from '../lib/remote';
+import { displayName } from '../lib/remote';
 import type { Settings } from '../lib/types';
 import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidAccent } from '../lib/theme';
 
 interface Props {
   settings: Settings;
-  user: Account | null;
+  user: RemoteUser | null;
   onChange: (patch: Partial<Settings>) => void;
   onSignIn: () => void;
-  onSignOut: () => void;
 }
 
-export default function SettingsPage({ settings, user, onChange, onSignIn, onSignOut }: Props) {
+export default function SettingsPage({ settings, user, onChange, onSignIn }: Props) {
   const accent = isValidAccent(settings.accent) ? settings.accent : DEFAULT_ACCENT;
 
   return (
@@ -18,7 +18,7 @@ export default function SettingsPage({ settings, user, onChange, onSignIn, onSig
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p className="page-sub">{user ? `Signed in as ${user.name}` : 'Browsing as a guest'}</p>
+          <p className="page-sub">{user ? `Signed in as ${displayName(user)}` : 'Browsing as a guest'}</p>
         </div>
       </div>
 
@@ -149,17 +149,22 @@ export default function SettingsPage({ settings, user, onChange, onSignIn, onSig
 
         <div className="setting">
           <div>
-            <div className="label">{user ? user.name : 'Guest'}</div>
+            <div className="label">{user ? displayName(user) : 'Guest'}</div>
             <div className="sub">
               {user
-                ? 'Sessions, solves and these settings are kept for this account in this browser.'
-                : 'Sign in to keep a separate set of sessions and solves on this device.'}
+                ? user.email
+                  ? `${user.email} · solves sync to this account`
+                  : 'Solves sync to this account on every device you sign in on.'
+                : 'Sign in with Freebuff to sync your sessions across devices.'}
             </div>
           </div>
           {user ? (
-            <button className="mini-btn" onClick={onSignOut}>
-              Sign out
-            </button>
+            <form method="post" action="/auth/freebuff/signout" className="inline-form">
+              <input type="hidden" name="returnTo" value="/" />
+              <button className="mini-btn" type="submit">
+                Sign out
+              </button>
+            </form>
           ) : (
             <button className="mini-btn" onClick={onSignIn}>
               Sign in
@@ -168,7 +173,9 @@ export default function SettingsPage({ settings, user, onChange, onSignIn, onSig
         </div>
 
         <p className="panel-note">
-          Accounts live in this browser only. They keep profiles apart; they are not a security boundary.
+          {user
+            ? 'Your account is a Freebuff account. Sessions are stored server-side under your account, not in this browser.'
+            : 'Guests keep their sessions in this browser. Sign in to store them on your account instead.'}
         </p>
       </section>
     </main>

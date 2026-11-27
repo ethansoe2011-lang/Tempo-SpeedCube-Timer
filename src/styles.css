@@ -2215,3 +2215,61 @@ select option {
   line-height: 1.55;
   color: var(--mute);
 }
+
+.boot {
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--dim);
+}
+
+.boot-mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.boot-text {
+  margin: 0;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+
+.sync-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--mute);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.sync-pill[data-state='saved'] {
+  color: var(--accent);
+  border-color: var(--accent-soft);
+}
+
+.sync-pill[data-state='error'] {
+  color: var(--red);
+  border-color: rgba(255, 112, 103, 0.35);
+}
+
+.inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.auth-signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 18px;
+  text-decoration: none;
+}

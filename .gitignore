@@ -2,3 +2,7 @@ node_modules/
 dist/
 .DS_Store
 *.local
+
+# local Worker state and the bundled Worker build output
+.wrangler/
+sites/worker.bundle.js

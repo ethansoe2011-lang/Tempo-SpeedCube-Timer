@@ -9,27 +9,83 @@ import EventMenu from './components/EventMenu';
 import ReconstructionModal from './components/ReconstructionModal';
 import { CubeIcon, GearIcon, ListIcon } from './components/Icons';
 import { generateScramble } from './lib/scramble';
-import { activateEvent, dbKeyFor, loadDB, newSession, saveDB, uid } from './lib/store';
-import { currentUser, forgetSession, type Account } from './lib/auth';
+import { activateEvent, dbKeyFor, DEFAULT_SETTINGS, loadDB, newSession, saveDB, uid } from './lib/store';
+import { displayName, fetchState, fetchUser, saveState, type RemoteUser } from './lib/remote';
 import { DEFAULT_ACCENT, hexToRgba, isValidAccent, themeVars } from './lib/theme';
 import type { DB, EventId, Penalty, Settings, Solve } from './lib/types';
 
 type View = 'timer' | 'stats' | 'settings' | 'auth';
+type SyncState = 'idle' | 'saving' | 'saved' | 'error';
+
+const withDefaults = (db: DB): DB => ({
+  ...db,
+  settings: { ...DEFAULT_SETTINGS, ...(db.settings ?? {}) },
+});
 
 export default function App() {
-  const [user, setUser] = useState<Account | null>(() => currentUser());
-  const [db, setDb] = useState<DB>(() => loadDB(dbKeyFor(currentUser()?.id ?? null)));
+  const [user, setUser] = useState<RemoteUser | null>(null);
+  const [ready, setReady] = useState(false);
+  const [sync, setSync] = useState<SyncState>('idle');
+  const [db, setDb] = useState<DB>(() => loadDB(dbKeyFor(null)));
   const [view, setView] = useState<View>('timer');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [reconstructing, setReconstructing] = useState<Solve | null>(null);
 
-  const dbKey = dbKeyFor(user?.id ?? null);
+  const dbKey = dbKeyFor(user?.sub ?? null);
   const active = db.sessions.find((session) => session.id === db.activeId) ?? db.sessions[0];
   const [scramble, setScramble] = useState(() => generateScramble(active.event));
 
+  // Who is signed in, and which database they own, comes from the server.
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      const signedIn = await fetchUser();
+      if (cancelled) return;
+
+      if (!signedIn) {
+        setDb(loadDB(dbKeyFor(null)));
+        setReady(true);
+        return;
+      }
+
+      setUser(signedIn);
+      const key = dbKeyFor(signedIn.sub);
+      const remote = await fetchState();
+      if (cancelled) return;
+
+      if (remote) {
+        const next = withDefaults(remote);
+        saveDB(next, key);
+        setDb(next);
+      } else {
+        // First sign-in on this account: adopt whatever is already in this browser.
+        const local = withDefaults(loadDB(key));
+        setDb(local);
+        void saveState(local);
+      }
+
+      setReady(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Local cache always; the account copy is debounced.
   useEffect(() => {
     saveDB(db, dbKey);
-  }, [db, dbKey]);
+    if (!ready || !user) return;
+
+    setSync('saving');
+    const timer = window.setTimeout(async () => {
+      const ok = await saveState(db);
+      setSync(ok ? 'saved' : 'error');
+    }, 700);
+
+    return () => window.clearTimeout(timer);
+  }, [db, dbKey, ready, user]);
 
   useEffect(() => {
     const accent = isValidAccent(db.settings.accent) ? db.settings.accent : DEFAULT_ACCENT;
@@ -127,17 +183,16 @@ export default function App() {
   const updateSettings = (patch: Partial<Settings>) =>
     setDb((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
 
-  /** Loads the database that belongs to this account (or the guest one). */
-  const switchAccount = (account: Account | null) => {
-    setDb(loadDB(dbKeyFor(account?.id ?? null)));
-    setUser(account);
-    setView('timer');
-  };
-
-  const handleSignOut = () => {
-    forgetSession();
-    switchAccount(null);
-  };
+  if (!ready) {
+    return (
+      <div className="app boot">
+        <div className="boot-mark">
+          <CubeIcon size={26} />
+        </div>
+        <p className="boot-text">Loading your sessions…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -163,12 +218,18 @@ export default function App() {
 
           <EventMenu eventId={active.event} onSelect={setEvent} />
 
+          {user && (
+            <span className="sync-pill" data-state={sync} title="Save state for this account">
+              {sync === 'saving' ? 'Saving…' : sync === 'error' ? 'Not saved' : 'Synced'}
+            </span>
+          )}
+
           <button
             className="account-btn"
             onClick={() => setView(user ? 'settings' : 'auth')}
-            title={user ? `Signed in as ${user.name}` : 'Sign in'}
+            title={user ? `Signed in as ${displayName(user)}` : 'Sign in'}
           >
-            {user ? user.name : 'Sign in'}
+            {user ? displayName(user) : 'Sign in'}
           </button>
 
           <button
@@ -233,18 +294,10 @@ export default function App() {
           user={user}
           onChange={updateSettings}
           onSignIn={() => setView('auth')}
-          onSignOut={handleSignOut}
         />
       )}
 
-      {view === 'auth' && (
-        <AuthPanel
-          user={user}
-          onAuthenticated={switchAccount}
-          onGuest={() => setView('timer')}
-          onSignOut={handleSignOut}
-        />
-      )}
+      {view === 'auth' && <AuthPanel user={user} onGuest={() => setView('timer')} />}
 
       {reconstructing && (
         <ReconstructionModal

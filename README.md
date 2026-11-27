@@ -1,7 +1,8 @@
 # Tempo — Speedcubing Timer
 
 A fast, quiet speedcubing timer in the structure of cstimer.net with a dark CubeDesk-style interface.
-Everything runs in the browser: no account server, no database, no build-time backend.
+The timer works entirely in the browser; accounts and cross-device sync are served by a small
+Cloudflare Worker with a D1 database.
 
 ## Features
 
@@ -13,80 +14,95 @@ Everything runs in the browser: no account server, no database, no build-time ba
 - **OLL/PLL recognition** — the reconstruction editor identifies the case from the algorithm you type (by cube state, not by string matching), reports setup rotations and AUFs before/after it, and offers alternate algorithms for that case.
 - **Stats page** — best, mean, median, worst, standard deviation, DNF/+2 counts, a time histogram, times over the session with the mean line, best averages with their solve ranges, and first-half vs second-half improvement.
 - **Settings page** — accent colour (six presets or any colour), a background tint that washes that colour through the page and cards, inspection, hold time, hide-while-solving, and the account section.
-- **Local accounts** — create an account or sign in with a name and password. Passwords are salted and SHA-256 hashed with WebCrypto. Each account keeps its own sessions, solves and settings; guests keep theirs.
+- **Accounts** — sign in with Freebuff (Google, GitHub or Apple) from any device. Your sessions, solves and settings are stored server-side under your account and load on every device you sign in on. Guests keep their data in the browser only, and the first sign-in on a device moves that guest data onto the account.
 
 ## Requirements
 
 - Node 18+ (developed on Node 26) and npm.
 
-## Run it
+## Run the UI only
 
 ```bash
 npm install
 npm run dev          # http://localhost:5173
 ```
 
-Production build and local preview:
+This is enough for the timer, sessions, stats and settings. There is no Worker on that port, so
+sign-in is unavailable and everything stays in the browser as a guest.
+
+## Run the full app (Worker + database + accounts)
+
+The Worker serves the built assets plus `/auth/freebuff/*` and `/api/*`, with a local D1 database.
+Port 8788 is used because the development OAuth callback is registered for it.
 
 ```bash
-npm run build        # tsc --noEmit && vite build -> dist/
-npm run preview
+npm run build        # tsc, vite build into dist/, then bundles the worker
+npm run dev:worker   # wrangler dev on http://127.0.0.1:8788
 ```
+
+Configuration lives in `wrangler.toml`: the asset binding, `run_worker_first`, the local D1 binding
+and the **development** public auth variables. The production client ID is injected by the platform
+on deploy — never point a local build at the production client.
 
 ## Deploy
 
-The app is a static single-page bundle, deployed to Freebuff Sites behind a tiny Worker that serves
-the built assets and falls back to `index.html` for client-side routes.
+The app is a static bundle plus a Worker, deployed to Freebuff Sites.
 
-- `deploy.json` — the Sites deploy manifest: `sites/worker.js` as the entry module, `dist/` as the
-  asset directory, `spa: true`, and the compatibility date.
-- `sites/worker.js` — `env.ASSETS.fetch(request)`; there are no server routes, so everything is static.
-
-To deploy: build first, then hand `deploy.json` to the Sites deployer (Freebuff → Publish, or the
-`sites_deploy` tool in the Freebuff desktop app), targeting the preview environment before production.
+- `deploy.json` — Sites manifest: `sites/worker.bundle.js` as the entry module, `dist/` as assets, `spa: true`.
+- `sites/worker.js` — source for the Worker: Sign in with Freebuff, the state API, static assets last. `npm run build:worker` bundles it (dependencies must be bundled locally; the deployer does not run npm).
+- Platform-injected values: `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`, `APP_ORIGIN`, and the `DB` D1 binding.
 
 ```bash
 npm run build
-# then deploy with manifestPath ./deploy.json
+# then deploy with manifestPath ./deploy.json (Freebuff → Publish, or the `sites_deploy` tool)
 ```
 
-`dist/` is git-ignored; the deployer uploads it from the working tree. The deployed site is public and
-has no backend of its own — accounts created there live in that browser's localStorage, exactly like
-they do locally, and data does not sync between the local dev server and the deployed origin.
+## Server API
+
+| Route | Method | Behaviour |
+| --- | --- | --- |
+| `/auth/freebuff/{signin,callback,signout,session}` | — | Provided by `@freebuff/auth`; sign out is a POST with a `returnTo` field. |
+| `/api/me` | GET | `{ user }` or `401 {"error":"sign-in-required"}`. |
+| `/api/state` | GET | The account's saved database, or `payload: null` if it has never synced. `401` when signed out. |
+| `/api/state` | PUT | Replaces the account's database. Requires a session and a same-origin request (`403` otherwise), rejects bodies over 2 MB and invalid JSON. |
+
+Storage is one D1 row per account: `user_state (sub PRIMARY KEY, payload TEXT, updated_at INTEGER)`,
+created on first use. Rows are keyed only by the verified `user.sub`; no identifier is accepted from
+the request body. Every `/api/*` response is `Cache-Control: private, no-store`.
 
 ## Project layout
 
 ```
 src/
-  App.tsx                  shell: views, sessions, account switching, theme variables
+  App.tsx                  shell: views, server session, state sync, theme variables
   components/
     TimerStage.tsx         timer state machine, scramble, quick averages, preview dock
     Sidebar.tsx            sessions and solves, per-solve detail
     StatsRail.tsx          right-rail stats, clickable best average and best solve
     StatsPage.tsx          full statistics page
     SettingsPage.tsx       colour, timer options, account
-    AuthPanel.tsx          sign in / create account
+    AuthPanel.tsx          Sign in with Freebuff
     ReconstructionModal.tsx step editor, insights, OLL/PLL recognition
     CubePreview.tsx        SVG cube-net renderer
     EventMenu.tsx          event dropdown
   lib/
+    remote.ts              /api/me and /api/state client helpers
     cube.ts                NxN sticker simulation (wide moves, slices, rotations)
     scramble.ts            random-move scrambles per event
     stats.ts               WCA averages, best-average windows, histogram, median, improvement
-    store.ts               localStorage persistence, per-account database keys
-    auth.ts                local accounts, salted SHA-256 password hashing
+    store.ts               localStorage cache, per-account keys, session activation
     theme.ts               accent presets, HSL derivation for the page palette
     recognize.ts, algs.ts  OLL/PLL case library and recognition
     analysis.ts            move counting, efficiency, reconstruction analysis
+sites/worker.js            Worker source (auth + state API + assets)
+wrangler.toml              local Worker, D1 and development auth config
+deploy.json                Sites deploy manifest
 ```
 
 ## Notes and limits
 
-- **Data lives in this browser.** Sessions, solves and settings are in `localStorage` under
-  `tempo.db.v1` (guest) or `tempo.db.v1:u:<id>` (account).
-- **Accounts are local profiles, not authentication.** They keep profiles apart on one device; anyone
-  with access to the browser can read them. There is no server-side account, e-mail or recovery.
-- **Scrambles are filtered random-move sequences**, not random-state, and they are not WCA-official
-  scrambles — fine for practice, not for records.
-- **OLL/PLL coverage** is 51 of 57 OLL cases and 20 of 21 PLL cases. Cases whose standard algorithms
-  need whole-cube rotations were left out because the F2L check cannot verify them.
+- **Signed in:** the account is a Freebuff account. Your database lives in D1 under your `sub`; this browser keeps a local cache keyed by the same id, and unsynced changes are pushed a moment after you stop changing anything (watch the "Synced" pill in the top bar).
+- **Guest:** sessions live in `localStorage` under `tempo.db.v1` only.
+- **Scrambles are filtered random-move sequences**, not random-state, and they are not WCA-official scrambles — fine for practice, not for records.
+- **OLL/PLL coverage** is 51 of 57 OLL cases and 20 of 21 PLL cases. Cases whose standard algorithms need whole-cube rotations were left out because the F2L check cannot verify them.
+- **One row per account** is deliberate: the whole database is a few kilobytes, so the sync is a single read or write rather than a merge protocol. Two devices editing at once resolve last-write-wins.
