@@ -1,0 +1,312 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { EventId, Penalty, Settings, Solve } from '../lib/types';
+import { averageOf, fmt } from '../lib/stats';
+import { eventLabel } from '../lib/scramble';
+import { cubeSizeForEvent } from '../lib/cube';
+import { RefreshIcon } from './Icons';
+import CubePreview from './CubePreview';
+
+type Phase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running';
+
+const INSPECTION_MS = 15000;
+const STOP_GUARD_MS = 250;
+
+interface Props {
+  eventId: EventId;
+  scramble: string;
+  solves: Solve[];
+  settings: Settings;
+  enabled: boolean;
+  onSolve: (time: number, penalty: Penalty) => void;
+  onNewScramble: () => void;
+}
+
+export default function TimerStage({
+  eventId,
+  scramble,
+  solves,
+  settings,
+  enabled,
+  onSolve,
+  onNewScramble,
+}: Props) {
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [display, setDisplay] = useState(0);
+  const [inspection, setInspection] = useState(0);
+
+  const phaseRef = useRef<Phase>('idle');
+  const startAt = useRef(0);
+  const holdTimer = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const inspRafRef = useRef<number | null>(null);
+  const inspStart = useRef(0);
+  const inspActive = useRef(false);
+  const inspPenalty = useRef<Penalty>(0);
+
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const solveRef = useRef(onSolve);
+  solveRef.current = onSolve;
+
+  const setP = useCallback((next: Phase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
+
+  const clearHold = useCallback(() => {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  }, []);
+
+  const stopRaf = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  const stopInspectionLoop = useCallback(() => {
+    if (inspRafRef.current !== null) {
+      cancelAnimationFrame(inspRafRef.current);
+      inspRafRef.current = null;
+    }
+  }, []);
+
+  const start = useCallback(() => {
+    clearHold();
+
+    let penalty: Penalty = 0;
+    if (inspActive.current) {
+      const elapsed = performance.now() - inspStart.current;
+      if (elapsed >= INSPECTION_MS) penalty = 'dnf';
+      else if (elapsed >= 12000) penalty = 2;
+      inspPenalty.current = penalty;
+      inspActive.current = false;
+      stopInspectionLoop();
+      setInspection(0);
+    }
+
+    startAt.current = performance.now();
+    setDisplay(0);
+    setP('running');
+    stopRaf();
+
+    const tick = () => {
+      setDisplay(performance.now() - startAt.current);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  }, [clearHold, setP, stopInspectionLoop, stopRaf]);
+
+  const stop = useCallback(() => {
+    const elapsed = performance.now() - startAt.current;
+    stopRaf();
+    setDisplay(elapsed);
+    setP('idle');
+
+    const penalty = inspPenalty.current;
+    inspPenalty.current = 0;
+    solveRef.current(elapsed, penalty);
+  }, [setP, stopRaf]);
+
+  const beginInspection = useCallback(() => {
+    inspActive.current = true;
+    inspStart.current = performance.now();
+    inspPenalty.current = 0;
+    setInspection(0);
+    setP('inspecting');
+    stopInspectionLoop();
+
+    const tick = () => {
+      if (!inspActive.current) return;
+      const elapsed = performance.now() - inspStart.current;
+      setInspection(elapsed);
+
+      if (elapsed >= INSPECTION_MS + 2000) {
+        inspActive.current = false;
+        clearHold();
+        setInspection(0);
+        setP('idle');
+        return;
+      }
+      inspRafRef.current = requestAnimationFrame(tick);
+    };
+    inspRafRef.current = requestAnimationFrame(tick);
+  }, [clearHold, setP, stopInspectionLoop]);
+
+  const beginHold = useCallback(() => {
+    setP('holding');
+    clearHold();
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null;
+      if (phaseRef.current === 'holding') setP('ready');
+    }, settingsRef.current.holdMs);
+  }, [clearHold, setP]);
+
+  const pressDown = useCallback(() => {
+    const current = phaseRef.current;
+
+    if (current === 'running') {
+      if (performance.now() - startAt.current < STOP_GUARD_MS) return;
+      stop();
+      return;
+    }
+    if (current === 'idle') {
+      if (settingsRef.current.inspection) beginInspection();
+      else beginHold();
+      return;
+    }
+    if (current === 'inspecting') beginHold();
+  }, [beginHold, beginInspection, stop]);
+
+  const releaseHold = useCallback(() => {
+    const current = phaseRef.current;
+
+    if (current === 'holding') {
+      clearHold();
+      setP(inspActive.current ? 'inspecting' : 'idle');
+      return;
+    }
+    if (current === 'ready') start();
+  }, [clearHold, setP, start]);
+
+  useEffect(() => {
+    if (!enabled) {
+      if (phaseRef.current === 'holding' || phaseRef.current === 'ready') {
+        clearHold();
+        setP(inspActive.current ? 'inspecting' : 'idle');
+      }
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || target?.isContentEditable) {
+        return;
+      }
+      event.preventDefault();
+      if (event.repeat) return;
+      pressDown();
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return;
+      event.preventDefault();
+      releaseHold();
+    };
+
+    const onBlur = () => {
+      if (phaseRef.current === 'holding' || phaseRef.current === 'ready') {
+        clearHold();
+        setP(inspActive.current ? 'inspecting' : 'idle');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [enabled, clearHold, pressDown, releaseHold, setP]);
+
+  useEffect(
+    () => () => {
+      clearHold();
+      stopRaf();
+      stopInspectionLoop();
+    },
+    [clearHold, stopRaf, stopInspectionLoop],
+  );
+
+  const inspecting = phase === 'inspecting' || phase === 'holding' || phase === 'ready';
+  const remaining = Math.max(0, Math.ceil((INSPECTION_MS - inspection) / 1000));
+  const overInspected = inspection >= INSPECTION_MS;
+  const warn = inspection >= 12000 && !overInspected;
+
+  let timerText = fmt(display);
+  if (inspecting && inspActive.current) timerText = String(remaining);
+  else if (phase === 'running' && settings.hideWhileSolving) timerText = '';
+
+  const status =
+    phase === 'running'
+      ? 'Solving'
+      : phase === 'ready'
+        ? 'Release to start'
+        : phase === 'holding'
+          ? 'Hold…'
+          : phase === 'inspecting'
+            ? 'Inspection'
+            : solves.length === 0
+              ? 'Hold to start'
+              : 'Ready';
+
+  const quick = [5, 12, 50, 100].map((n) => ({ n, value: averageOf(solves, n) }));
+
+  return (
+    <section className="stage">
+      <div className="scramble">
+        <div className="scramble-top">
+          <span className="scramble-meta">{eventLabel(eventId)}</span>
+          <button className="icon-btn tiny" onClick={onNewScramble} title="New scramble" aria-label="New scramble">
+            <RefreshIcon />
+          </button>
+        </div>
+        <p className={`scramble-text${scramble.length > 120 ? ' long' : ''}`}>{scramble}</p>
+      </div>
+
+      <div
+        className="timer-zone"
+        data-phase={phase}
+        data-over={overInspected ? 'true' : 'false'}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          pressDown();
+        }}
+        onPointerUp={(event) => {
+          event.preventDefault();
+          releaseHold();
+        }}
+        onPointerCancel={() => {
+          clearHold();
+          if (phaseRef.current === 'holding') setP(inspActive.current ? 'inspecting' : 'idle');
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        <div className={`timer${warn ? ' warn' : ''}${display === 0 && phase === 'idle' ? ' is-empty' : ''}`}>
+          {timerText}
+        </div>
+        <div className="timer-status">{status}</div>
+      </div>
+
+      <div className="stage-foot">
+        <div className="quick">
+          {quick.map(({ n, value }) => (
+            <div className="quick-item" key={n}>
+              <div className="k">Ao{n}</div>
+              <div className={`v${value === 'dnf' ? ' dnf' : value === null ? ' empty' : ''}`}>
+                {value === null ? '—' : value === 'dnf' ? 'DNF' : fmt(value)}
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="hint">
+          Hold <kbd>space</kbd> to arm, release to start, press again to stop
+        </p>
+      </div>
+
+      {cubeSizeForEvent(eventId) !== null && (
+        <div className="preview-dock" aria-hidden="true">
+          <CubePreview scramble={scramble} eventId={eventId} width={104} />
+        </div>
+      )}
+    </section>
+  );
+}
