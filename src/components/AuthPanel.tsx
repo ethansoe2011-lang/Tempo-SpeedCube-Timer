@@ -8,22 +8,38 @@ interface Props {
   onSignOut: () => void;
 }
 
+type Mode = 'signin' | 'signup';
+
 export default function AuthPanel({ user, onAuthenticated, onGuest, onSignOut }: Props) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<Mode>('signin');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const changeMode = (next: Mode) => {
+    setMode(next);
+    setError(null);
+    setConfirm('');
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
     setError(null);
+
+    if (mode === 'signup' && password !== confirm) {
+      setError('The two passwords do not match.');
+      return;
+    }
+
+    setBusy(true);
 
     try {
       const account = mode === 'signin' ? await signIn(name, password) : await signUp(name, password);
       rememberSession(account.id);
       setPassword('');
+      setConfirm('');
       onAuthenticated(account);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Something went wrong.');
@@ -51,14 +67,37 @@ export default function AuthPanel({ user, onAuthenticated, onGuest, onSignOut }:
     );
   }
 
+  const signingUp = mode === 'signup';
+
   return (
     <main className="page auth-page">
       <div className="auth-card">
-        <h1>{mode === 'signin' ? 'Sign in' : 'Create an account'}</h1>
+        <div className="auth-mode" role="tablist" aria-label="Account">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!signingUp}
+            className={!signingUp ? 'active' : ''}
+            onClick={() => changeMode('signin')}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={signingUp}
+            className={signingUp ? 'active' : ''}
+            onClick={() => changeMode('signup')}
+          >
+            Sign up
+          </button>
+        </div>
+
+        <h1>{signingUp ? 'Create your account' : 'Welcome back'}</h1>
         <p className="page-sub">
-          {mode === 'signin'
-            ? 'Your sessions and solves load as soon as you sign in.'
-            : 'Each account keeps its own sessions, solves and settings.'}
+          {signingUp
+            ? 'Signing up gives you your own sessions, solves and settings on this device.'
+            : 'Sign in to load your sessions and solves.'}
         </p>
 
         <form className="auth-form" onSubmit={submit}>
@@ -79,31 +118,49 @@ export default function AuthPanel({ user, onAuthenticated, onGuest, onSignOut }:
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+              autoComplete={signingUp ? 'new-password' : 'current-password'}
               placeholder="At least 4 characters"
               required
             />
           </label>
 
+          {signingUp && (
+            <label className="field">
+              <span>Confirm password</span>
+              <input
+                type="password"
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value)}
+                autoComplete="new-password"
+                placeholder="Type it again"
+                required
+              />
+            </label>
+          )}
+
           {error && <p className="auth-error">{error}</p>}
 
           <button className="primary-btn" type="submit" disabled={busy}>
-            {busy ? 'Working…' : mode === 'signin' ? 'Sign in' : 'Create account'}
+            {busy ? 'Working…' : signingUp ? 'Create account' : 'Sign in'}
           </button>
         </form>
 
+        {signingUp && (
+          <p className="auth-note">
+            There is no password reset, and the account is only stored in this browser — pick something you
+            will remember.
+          </p>
+        )}
+
         <div className="auth-actions">
-          <button
-            className="link-btn"
-            onClick={() => {
-              setMode(mode === 'signin' ? 'signup' : 'signin');
-              setError(null);
-            }}
-          >
-            {mode === 'signin' ? 'Create an account instead' : 'I already have an account'}
-          </button>
           <button className="link-btn" onClick={onGuest}>
             Continue as guest
+          </button>
+          <button
+            className="link-btn"
+            onClick={() => changeMode(signingUp ? 'signin' : 'signup')}
+          >
+            {signingUp ? 'I already have an account' : 'Need an account? Sign up'}
           </button>
         </div>
 
