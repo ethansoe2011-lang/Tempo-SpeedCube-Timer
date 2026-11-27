@@ -4,7 +4,7 @@ import { analyzeReconstruction, buildReconstruction, countMoves, efficiency, tem
 import { eventLabel } from '../lib/scramble';
 import { recognizeAlg } from '../lib/recognize';
 import type { AlgFamily } from '../lib/algs';
-import { fmt } from '../lib/stats';
+import { effective, fmt } from '../lib/stats';
 import { CloseIcon, StarIcon } from './Icons';
 
 interface Props {
@@ -37,7 +37,7 @@ export default function ReconstructionModal({ solve, onSave, onClose }: Props) {
   );
 
   const analysis = useMemo(
-    () => analyzeReconstruction(preview, solve.penalty === 'dnf' ? 0 : solve.time + solve.penalty),
+    () => analyzeReconstruction(preview, effective(solve) ?? 0),
     [preview, solve],
   );
 
@@ -47,7 +47,7 @@ export default function ReconstructionModal({ solve, onSave, onClose }: Props) {
   const setRating = (index: number, rating: number) =>
     setSteps((prev) => prev.map((step, i) => (i === index ? { ...step, rating } : step)));
 
-  const time = solve.penalty === 'dnf' ? 'DNF' : fmt(solve.time + solve.penalty);
+  const time = fmt(effective(solve));
 
   return (
     <div className="overlay" onMouseDown={onClose}>

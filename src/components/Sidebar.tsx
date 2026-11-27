@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { Session, Solve } from '../lib/types';
 import { eventLabel } from '../lib/scramble';
-import { averageOf, fmt } from '../lib/stats';
+import { averageOf, effective, fmt } from '../lib/stats';
 import { analyzeReconstruction, countMoves, efficiency } from '../lib/analysis';
 import { CloseIcon, PlusIcon } from './Icons';
 import CubePreview from './CubePreview';
@@ -25,10 +25,7 @@ function ReconstructionSummary({ solve }: { solve: Solve }) {
   const reconstruction = solve.reconstruction;
   if (!reconstruction) return null;
 
-  const analysis = analyzeReconstruction(
-    reconstruction,
-    solve.penalty === 'dnf' ? 0 : solve.time + solve.penalty,
-  );
+  const analysis = analyzeReconstruction(reconstruction, effective(solve) ?? 0);
 
   return (
     <>
@@ -190,7 +187,7 @@ export default function Sidebar({
                 {index}
                 {solve.reconstruction && <span className="dot" />}
               </span>
-              <span className="t">{solve.penalty === 'dnf' ? 'DNF' : fmt(solve.time + solve.penalty)}</span>
+              <span className="t">{fmt(effective(solve))}</span>
               <span className="a">{ao5 === null ? '' : ao5 === 'dnf' ? 'DNF' : fmt(ao5)}</span>
               <div className="solve-actions">
                 <button

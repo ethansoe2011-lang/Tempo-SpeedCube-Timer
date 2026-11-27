@@ -1,8 +1,12 @@
 import type { Solve } from './types';
 
+/** Milliseconds a +2 penalty adds. Penalties are stored as seconds (2), not milliseconds. */
+export const PLUS_TWO_MS = 2000;
+
 /** Time in milliseconds including penalty, or null for a DNF. */
 export function effective(solve: Solve): number | null {
-  return solve.penalty === 'dnf' ? null : solve.time + solve.penalty;
+  if (solve.penalty === 'dnf') return null;
+  return solve.time + (solve.penalty === 2 ? PLUS_TWO_MS : 0);
 }
 
 /** Formats milliseconds as 12.34 or 1:02.34. */

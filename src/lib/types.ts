@@ -13,6 +13,7 @@ export type EventId =
   | 'sq1'
   | 'clock';
 
+/** 0 = clean, 2 = +2 seconds, 'dnf' = no valid time. */
 export type Penalty = 0 | 2 | 'dnf';
 
 /** One labelled part of a reconstruction, e.g. "Cross" or "OLL". */
