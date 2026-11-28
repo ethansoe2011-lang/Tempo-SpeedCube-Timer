@@ -91,12 +91,19 @@ both register ahead of runtime-caching routes, so either one would answer naviga
 and make a deployment invisible until the tab was closed. The offline shell is declared as
 `precacheFallback` on the navigation route instead.
 
-`npm run check:sw` guards that in the generated worker, so a Workbox option change cannot quietly
-undo it: it reads `dist/sw.js` after `vite build` and fails the build if a navigation is answered by
-anything but the network-first `tempo-pages` route (a cache-first handler, a `NavigationRoute`, a
-restored `directoryIndex`), or if the route no longer falls back to the precached `/index.html`.
-`npm run build` runs it between `vite build` and the Worker bundle; `SW_CHECK_PATH` points it at
-a different worker file.
+`npm run check:sw` guards that in the build output, so a Workbox option change cannot quietly undo
+it. It reads `dist/sw.js` and the registration script `index.html` loads, and fails the build if a
+navigation is answered by anything but the network-first route into `tempo-pages` (a cache-first
+handler, a `NavigationRoute`, a restored `directoryIndex`), if the route stops falling back to the
+precached `/index.html`, if the worker stops calling `skipWaiting()` or `clientsClaim()` — both are
+needed for a new worker to take over behind an open tab — or if the generated registration ever
+calls `location.reload()`, `location.replace()`, `history.go()` or anything else that would throw the
+page away mid-solve. `npm run build` runs it between `vite build` and the Worker bundle;
+`SW_CHECK_DIR` points it at a different output directory.
+
+The cache name, timeout, offline fallback and the two takeover flags are defined once, in
+`scripts/service-worker-contract.mjs`: `vite.config.ts` builds from it and `check:sw` requires those
+values in the generated worker, so the check cannot pass by repeating a name the app no longer uses.
 
 Offline writes survive a reload. Before a save goes out, the payload is written to
 `localStorage` under `tempo.pending-save.v1`; it is cleared only once the Worker accepts it. While a

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fakeAccountApi } from './dev/fake-account';
+import { serviceWorkerContract } from './scripts/service-worker-contract.mjs';
 
 export default defineConfig({
   // `fakeAccountApi` only applies in serve mode: it stands in for the Worker's account API so
@@ -39,8 +40,11 @@ export default defineConfig({
         // Take over as soon as the new worker is installed instead of waiting for every tab to
         // close. Nothing reloads the open page: it keeps the code it already loaded, and the reload
         // the user makes next is served by the new worker.
-        skipWaiting: true,
-        clientsClaim: true,
+        // The takeover flags, the navigation cache, its timeout and the offline shell all live in
+        // `scripts/service-worker-contract.mjs`, which `npm run check:sw` reads back out of the
+        // generated worker — so changing one here and not there cannot pass the build.
+        skipWaiting: serviceWorkerContract.skipWaiting,
+        clientsClaim: serviceWorkerContract.clientsClaim,
         cleanupOutdatedCaches: true,
         // The shell is precached for offline use, but serving it cache-first is what made a deploy
         // invisible for one load: the worker that was still in control answered the navigation from
@@ -64,10 +68,10 @@ export default defineConfig({
               request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/'),
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'tempo-pages',
-              networkTimeoutSeconds: 3,
+              cacheName: serviceWorkerContract.navigationCacheName,
+              networkTimeoutSeconds: serviceWorkerContract.navigationTimeoutSeconds,
               expiration: { maxEntries: 8 },
-              precacheFallback: { fallbackURL: '/index.html' },
+              precacheFallback: { fallbackURL: serviceWorkerContract.offlineFallbackUrl },
             },
           },
         ],
