@@ -58,6 +58,12 @@ a file no import statement mentions — a chunk the worker loads by URL, for exa
 upgrade that moves or renames something fails the build instead of silently breaking one event's
 scrambles. `npm run build` runs it right after the copy.
 
+The closure itself is defined once, in `scripts/cubing-closure.mjs`, which both `copy:cubing` and
+`check:cubing` import, so what gets copied and what gets verified cannot drift apart. Each event is
+generated under a timeout (30 s; `CUBING_CHECK_TIMEOUT_MS` overrides it), and the check ends the
+process with a status either way — cubing.js keeps worker threads alive, so a stalled generator must
+fail the build rather than hold it open.
+
 The app imports it lazily as `/cubing/scramble/index.js` (`randomStateScramble` in
 `src/lib/scramble.ts`), so nothing of it is downloaded until a scramble is needed, and it loads from
 Tempo's own origin — which is what lets the service worker precache it for offline use. If the
