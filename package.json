@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "copy:cubing": "node scripts/copy-cubing.mjs",
+    "check:cubing": "node scripts/check-cubing.mjs",
     "predev": "npm run copy:cubing",
-    "build": "tsc --noEmit && npm run check:merge && npm run copy:cubing && vite build && npm run build:worker",
+    "build": "tsc --noEmit && npm run check:merge && npm run copy:cubing && npm run check:cubing && vite build && npm run build:worker",
     "preview": "vite preview",
     "check:merge": "node scripts/check-signed-in-merge.mjs",
     "build:worker": "esbuild sites/worker.js --bundle --format=esm --platform=browser --target=es2022 --outfile=sites/worker.bundle.js",

@@ -9,6 +9,7 @@ Cloudflare Worker with a D1 database.
 - **Timer** — hold to arm, release to start, any key to stop. Optional WCA inspection (15s, +2 from 12s, DNF from 15s), configurable hold time, and a "hide time while solving" mode.
 - **Sessions per event** — 13 events from 2x2x2 to 7x7x7, plus one-handed, blindfolded, Pyraminx, Skewb, Megaminx, Square-1 and Clock. Switching event opens that event's own session, so a session's solves and averages never mix events.
 - **WCA random-state scrambles** — generated in the browser by [cubing.js](https://js.cubing.net/cubing/scramble/), the TNoodle-derived generator the WCA ecosystem uses: the position is drawn uniformly instead of by a run of random turns, and the notation is TNoodle's (`Rw2`, `(1,0) /`, clock pins). The event rules follow the WCA's, including random-move counts for the puzzles where random-state is impractical.
+- **Export** — download every solve as JSON (a complete backup: sessions, solves, scrambles, reconstructions, settings and learned cases) or as CSV (one row per solve with its event, date, time, penalty and scramble, ready for a spreadsheet). Both are generated on the device, so they work offline and without an account.
 - **Offline first** — the built app is an installable PWA that precaches its shell and the scramble generator, keeps unsent account saves on the device until the connection returns, and holds a screen wake lock while the timer is armed or running.
 - **Rolling averages** — per-solve Ao5 in the solve list, plus quick Ao5/12/50/100 under the timer and best Ao5/12/50/100 in the right rail. Clicking a best average opens the solves that made it, and any of those times opens its scramble and cube preview.
 - **Scramble preview** — a live cube net of the current scramble docked bottom-right, and one in each solve's detail view.
@@ -48,6 +49,14 @@ cubing.js builds its scramble worker from a URL relative to the file that spawns
 has to stay together exactly as shipped — bundling it through Vite would rewrite those paths.
 `npm run copy:cubing` does the work; `npm run dev` runs it first and `npm run build` runs it between
 the checks and `vite build`. The output is gitignored.
+
+Trimming is a build risk, so `npm run check:cubing` guards it: it recomputes the closure from the
+installed package and requires every one of those files in `public/cubing/`, verifies that every
+import inside the copy resolves inside the copy (and that no bare specifier is left), and then
+generates a scramble for each of the 13 events from the copied files. That last step is what catches
+a file no import statement mentions — a chunk the worker loads by URL, for example — so a cubing.js
+upgrade that moves or renames something fails the build instead of silently breaking one event's
+scrambles. `npm run build` runs it right after the copy.
 
 The app imports it lazily as `/cubing/scramble/index.js` (`randomStateScramble` in
 `src/lib/scramble.ts`), so nothing of it is downloaded until a scramble is needed, and it loads from

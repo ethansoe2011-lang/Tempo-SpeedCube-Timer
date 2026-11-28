@@ -1324,6 +1324,18 @@ select option {
   background: var(--surface-3);
 }
 
+.mini-btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* JSON and CSV next to each other in Settings. */
+.export-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 .recon-list {
   display: flex;
   flex-direction: column;

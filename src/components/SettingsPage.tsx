@@ -1,17 +1,22 @@
 import type { RemoteUser } from '../lib/remote';
 import { displayName } from '../lib/remote';
-import type { Settings } from '../lib/types';
+import type { DB, Settings } from '../lib/types';
+import { exportCounts, exportSolves } from '../lib/export';
 import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidAccent } from '../lib/theme';
 
 interface Props {
   settings: Settings;
+  /** The whole database, so an export covers every session and event, not just the open one. */
+  db: DB;
   user: RemoteUser | null;
   onChange: (patch: Partial<Settings>) => void;
   onSignIn: () => void;
 }
 
-export default function SettingsPage({ settings, user, onChange, onSignIn }: Props) {
+export default function SettingsPage({ settings, db, user, onChange, onSignIn }: Props) {
   const accent = isValidAccent(settings.accent) ? settings.accent : DEFAULT_ACCENT;
+  const counts = exportCounts(db);
+  const nothingToExport = counts.solves === 0;
 
   return (
     <main className="page">
@@ -142,6 +147,37 @@ export default function SettingsPage({ settings, user, onChange, onSignIn }: Pro
             onClick={() => onChange({ hideWhileSolving: !settings.hideWhileSolving })}
           />
         </div>
+      </section>
+
+      <section className="panel">
+        <h2>Your data</h2>
+
+        <div className="setting">
+          <div>
+            <div className="label">Export solves</div>
+            <div className="sub">
+              {nothingToExport
+                ? 'No solves recorded yet, so there is nothing to export.'
+                : `${counts.solves} ${counts.solves === 1 ? 'solve' : 'solves'} in ${counts.sessions} ${
+                    counts.sessions === 1 ? 'session' : 'sessions'
+                  }, across every event.`}
+            </div>
+          </div>
+          <div className="export-actions">
+            <button className="mini-btn" onClick={() => exportSolves(db, 'json')} disabled={nothingToExport}>
+              Download JSON
+            </button>
+            <button className="mini-btn" onClick={() => exportSolves(db, 'csv')} disabled={nothingToExport}>
+              Download CSV
+            </button>
+          </div>
+        </div>
+
+        <p className="panel-note">
+          JSON is a complete backup: every session and solve with its scramble and reconstruction, plus settings and learned
+          cases. CSV is one row per solve for spreadsheets. Both are written on this device, so they work offline and without
+          the account.
+        </p>
       </section>
 
       <section className="panel">

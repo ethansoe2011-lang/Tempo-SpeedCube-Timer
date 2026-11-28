@@ -486,6 +486,7 @@ export default function App() {
       {view === 'settings' && (
         <SettingsPage
           settings={db.settings}
+          db={db}
           user={user}
           onChange={updateSettings}
           onSignIn={() => setView('auth')}
