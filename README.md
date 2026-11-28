@@ -50,6 +50,17 @@ curl -X DELETE 'localhost:5173/api/dev/state?sub=dev-alice'
 
 Reload the page after changing the cookie: the app asks `/api/me` and `/api/state` once per load.
 
+For a quick regression check that needs neither the dev server nor a browser, run:
+
+```bash
+npm run check:merge
+```
+
+That script bundles `src/lib/store.ts` and replays the boot and save sequence with fixtures — an
+existing account copy, a stale cached copy of it, and work done while signed out. It exits non-zero
+if the fold stops carrying solves or learned cases across, if a case unmarked elsewhere is restored
+from the cache, or if the signed-out copy is emptied before the account has accepted the write.
+
 ## Run the full app (Worker + database + accounts)
 
 The Worker serves the built assets plus `/auth/freebuff/*` and `/api/*`, with a local D1 database.

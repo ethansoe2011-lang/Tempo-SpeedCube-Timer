@@ -1,4 +1,5 @@
 import { eventLabel } from './scramble';
+import { saveState } from './remote';
 import type { DB, EventId, Session, Settings } from './types';
 
 const STORAGE_KEY = 'tempo.db.v1';
@@ -145,6 +146,35 @@ export function foldGuestWork(account: DB, guest: DB): DB {
     sessions,
     learned: [...new Set([...account.learned, ...guest.learned])],
   };
+}
+
+/** Fills in settings and drops anything malformed in a payload that came from the server. */
+export function withDefaults(db: DB): DB {
+  return {
+    ...db,
+    settings: { ...DEFAULT_SETTINGS, ...(db.settings ?? {}) },
+    learned: Array.isArray(db.learned) ? db.learned.filter((name) => typeof name === 'string') : [],
+  };
+}
+
+/**
+ * The database an account boots with. When the account already has a copy on the server, that copy
+ * is the base — a case unmarked on another device must stay unmarked here — and only the work done
+ * while signed out is folded into it. A first sign-in has no server copy yet, so this browser's
+ * copy is the base instead.
+ */
+export function bootAccountDB(remote: DB | null, guest: DB, cached: DB): DB {
+  return foldGuestWork(withDefaults(remote ?? cached), guest);
+}
+
+/**
+ * Writes the database to the account and, only once the server has accepted it, empties the
+ * signed-out database so the next account signing in on this browser cannot inherit that work.
+ */
+export async function saveAccountState(db: DB, guestWorkPending: boolean): Promise<boolean> {
+  const ok = await saveState(db);
+  if (ok && guestWorkPending) clearGuestDB();
+  return ok;
 }
 
 /** Empties the signed-out database once its work has reached an account. */

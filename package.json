@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && npm run build:worker",
     "preview": "vite preview",
+    "check:merge": "node scripts/check-signed-in-merge.mjs",
     "build:worker": "esbuild sites/worker.js --bundle --format=esm --platform=browser --target=es2022 --outfile=sites/worker.bundle.js",
     "dev:worker": "wrangler dev --port 8788 --ip 127.0.0.1"
   },

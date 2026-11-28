@@ -12,13 +12,12 @@ import { CubeIcon, GearIcon, ListIcon } from './components/Icons';
 import { generateScramble } from './lib/scramble';
 import {
   activateEvent,
-  clearGuestDB,
+  bootAccountDB,
   dbKeyFor,
-  DEFAULT_SETTINGS,
-  foldGuestWork,
   guestHasWork,
   loadDB,
   newSession,
+  saveAccountState,
   saveDB,
   uid,
 } from './lib/store';
@@ -28,12 +27,6 @@ import type { DB, EventId, Penalty, Settings, Solve } from './lib/types';
 
 type View = 'timer' | 'stats' | 'algs' | 'settings' | 'auth';
 type SyncState = 'idle' | 'saving' | 'saved' | 'error';
-
-const withDefaults = (db: DB): DB => ({
-  ...db,
-  settings: { ...DEFAULT_SETTINGS, ...(db.settings ?? {}) },
-  learned: Array.isArray(db.learned) ? db.learned.filter((name) => typeof name === 'string') : [],
-});
 
 export default function App() {
   const [user, setUser] = useState<RemoteUser | null>(null);
@@ -72,19 +65,14 @@ export default function App() {
       const guest = loadDB(dbKeyFor(null));
       guestWorkPending.current = guestHasWork(guest);
 
-      if (remote) {
-        // Work done while signed out (solves and learned cases) is folded in, so the account copy
-        // arriving from the server cannot drop it. The account copy itself is the base: a case
-        // unmarked here must stay unmarked when it comes back, so it is not re-unioned.
-        const merged = foldGuestWork(withDefaults(remote), guest);
-        saveDB(merged, key);
-        setDb(merged);
-      } else {
-        // First sign-in on this account: adopt whatever is already in this browser.
-        const merged = foldGuestWork(withDefaults(loadDB(key)), guest);
-        setDb(merged);
-        void saveState(merged);
-      }
+      // Work done while signed out (solves and learned cases) is folded in, so neither a first
+      // sign-in nor the account copy arriving from the server can drop it. An account that already
+      // has a server copy takes that copy as its base, so a case unmarked on another device stays
+      // unmarked here instead of being re-unioned from this browser's cache.
+      const merged = bootAccountDB(remote, guest, loadDB(key));
+      saveDB(merged, key);
+      setDb(merged);
+      if (!remote) void saveState(merged);
 
       setReady(true);
     })();
@@ -101,13 +89,10 @@ export default function App() {
 
     setSync('saving');
     const timer = window.setTimeout(async () => {
-      const ok = await saveState(db);
-      setSync(ok ? 'saved' : 'error');
       // The signed-out copy is only emptied once its work has actually reached the account.
-      if (ok && guestWorkPending.current) {
-        guestWorkPending.current = false;
-        clearGuestDB();
-      }
+      const ok = await saveAccountState(db, guestWorkPending.current);
+      if (ok) guestWorkPending.current = false;
+      setSync(ok ? 'saved' : 'error');
     }, 700);
 
     return () => window.clearTimeout(timer);
