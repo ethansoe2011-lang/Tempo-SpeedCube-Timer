@@ -73,12 +73,23 @@ than pretending the scramble is random-state.
 ## Offline, installing, and the save queue
 
 `vite-plugin-pwa` turns the production build into an installable app: `manifest.webmanifest`,
-`icon.svg`, and a Workbox service worker that precaches the HTML, chunks and the whole
-`/cubing/` folder (the wasm is inlined in those chunks, so the folder is all it needs). Navigation
-falls back to `/index.html`, and `/api/*` and `/auth/*` are excluded from both the fallback and the
-cache, so account traffic always reaches the Worker. Updates use prompt semantics: a new deployment
-installs in the background and takes over on the next normal load, so a solve is never interrupted
-by a reload.
+`icon.svg`, and a Workbox service worker that precaches the chunks and the whole `/cubing/` folder
+(the wasm is inlined in those chunks, so the folder is all it needs). `/api/*` and `/auth/*` are
+excluded from the cache, so account traffic always reaches the Worker.
+
+A publish reaches the app on the next load, and never by reloading the page: nothing in the app
+calls reload, and the worker installs with `skipWaiting` and `clientsClaim`, so an open tab keeps the
+code it already loaded — including a solve in progress — while the new worker takes over behind it.
+Navigations are served network-first (3 s timeout) instead of from the precached shell, because
+assets are content-hashed: current HTML is what pulls current code, so the first load after a deploy
+runs the published build. The precached `/index.html` answers only when the network fails or times
+out, which is what keeps the timer usable offline.
+
+Two Workbox defaults have to be switched off for that order to hold. `navigateFallback` and the
+precache route's `directoryIndex` mapping (which makes `/` resolve to the precached `index.html`)
+both register ahead of runtime-caching routes, so either one would answer navigations from the cache
+and make a deployment invisible until the tab was closed. The offline shell is declared as
+`precacheFallback` on the navigation route instead.
 
 Offline writes survive a reload. Before a save goes out, the payload is written to
 `localStorage` under `tempo.pending-save.v1`; it is cleared only once the Worker accepts it. While a

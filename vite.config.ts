@@ -12,8 +12,10 @@ export default defineConfig({
     // Offline-first: the shell, its chunks and the bundled scramble generator are precached, so a
     // session at a venue with no signal still opens and still gives random-state scrambles.
     VitePWA({
-      // A prompt-style update means a new deployment never reloads the page mid-solve; it takes
-      // over on the next normal load.
+      // A prompt-style registration means the app never reloads itself, so a deployment cannot
+      // interrupt a solve. skipWaiting and clientsClaim below are what make the *next* load the new
+      // build: without them a freshly installed worker waits for every tab to close first, and a
+      // tab that stays open blocks the update indefinitely.
       registerType: 'prompt',
       includeAssets: ['icon.svg'],
       manifest: {
@@ -34,10 +36,41 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,webmanifest}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-        // Account and sign-in traffic must always reach the network, never the cache.
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
+        // Take over as soon as the new worker is installed instead of waiting for every tab to
+        // close. Nothing reloads the open page: it keeps the code it already loaded, and the reload
+        // the user makes next is served by the new worker.
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
+        // The shell is precached for offline use, but serving it cache-first is what made a deploy
+        // invisible for one load: the worker that was still in control answered the navigation from
+        // its own precache. Navigations now go to the network first — assets are content-hashed, so
+        // current HTML is what pulls current code — and fall back to the precached shell only when
+        // the network fails or is slower than the timeout, which is what keeps the timer usable
+        // offline (and at a venue with barely any signal).
+        //
+        // `navigateFallback` is off on purpose: workbox registers that route before runtime-caching
+        // routes, so a precached shell would keep answering navigations ahead of the one below (it
+        // defaults to `index.html`). The offline shell comes from `precacheFallback` on that route
+        // instead — same behaviour, but only once the network has actually failed.
+        navigateFallback: null as unknown as string,
+        // Same reason for `directoryIndex`: the precache route maps `/` onto the precached
+        // `index.html`, and it is registered first, so without this the shell answers navigations
+        // before the network is ever asked. `/index.html` stays precached for the fallback above.
+        directoryIndex: null as unknown as string,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'tempo-pages',
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 8 },
+              precacheFallback: { fallbackURL: '/index.html' },
+            },
+          },
+        ],
       },
       devOptions: { enabled: false },
     }),
