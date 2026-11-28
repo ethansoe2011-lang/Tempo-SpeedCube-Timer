@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { OLL_CASES, PLL_CASES, type AlgCase, type AlgFamily } from '../lib/algs';
+import { FOUR_LOOK_NAMES, OLL_CASES, PLL_CASES, type AlgCase, type AlgFamily } from '../lib/algs';
 import { inverseAlg } from '../lib/cube';
 import AlgDrillModal from './AlgDrillModal';
 import LastLayerPreview from './LastLayerPreview';
@@ -47,7 +47,12 @@ export default function AlgsPage() {
   const [family, setFamily] = useState<AlgFamily>('OLL');
   const [learned, setLearned] = useState<string[]>(loadLearned);
   const [drill, setDrill] = useState<Drill | null>(null);
-  const cases = family === 'OLL' ? OLL_CASES : PLL_CASES;
+  const [fourLook, setFourLook] = useState(false);
+  const [unlearnedOnly, setUnlearnedOnly] = useState(false);
+  const setCases = family === 'OLL' ? OLL_CASES : PLL_CASES;
+  const cases = fourLook ? setCases.filter((item) => FOUR_LOOK_NAMES.has(item.name)) : setCases;
+  const remaining = cases.filter((item) => !learned.includes(item.name)).length;
+  const shown = unlearnedOnly ? cases.filter((item) => !learned.includes(item.name)) : cases;
 
   useEffect(() => saveLearned(learned), [learned]);
 
@@ -78,33 +83,63 @@ export default function AlgsPage() {
           </p>
         </div>
 
-        <div className="segmented" role="tablist" aria-label="Algorithm set">
-          {(['OLL', 'PLL'] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={family === name}
-              aria-pressed={family === name}
-              onClick={() => setFamily(name)}
-            >
-              {name}
-            </button>
-          ))}
+        <div className="alg-controls">
+          <div className="segmented" role="tablist" aria-label="Algorithm set">
+            {(['OLL', 'PLL'] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                aria-selected={family === name}
+                aria-pressed={family === name}
+                onClick={() => setFamily(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="alg-filter"
+            aria-pressed={fourLook}
+            onClick={() => setFourLook((current) => !current)}
+            title="Four look last layer: 2-look OLL and 2-look PLL"
+            aria-label="Only show four look last layer cases"
+          >
+            4LLL
+          </button>
         </div>
       </div>
 
       <div className="alg-meta">
         <span>
-          {cases.length} {family} cases
+          {shown.length === cases.length ? `${cases.length} ${family} cases` : `${shown.length} of ${cases.length} ${family} cases`}
         </span>
+        <button
+          type="button"
+          className="alg-filter alg-filter--count"
+          aria-pressed={unlearnedOnly}
+          onClick={() => setUnlearnedOnly((current) => !current)}
+          title={unlearnedOnly ? 'Show every case again' : 'Hide the cases you have already learned'}
+        >
+          Unlearned only
+          <span className="alg-filter-count">{remaining} left</span>
+        </button>
         <span className="alg-meta-note">
           {family === 'OLL' ? 'Orientation: the whole top face, F2L done' : 'Permutation: top face solved, last layer permuted'}
         </span>
       </div>
 
+      {shown.length === 0 && (
+        <p className="alg-empty">
+          {unlearnedOnly
+            ? 'Every case in this set is marked learned. Turn the filter off to see them again.'
+            : 'No cases to show.'}
+        </p>
+      )}
+
       <div className="alg-grid">
-        {cases.map((item) => {
+        {shown.map((item) => {
           const isLearned = learned.includes(item.name);
 
           return (

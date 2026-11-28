@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { AlgFamily } from '../lib/algs';
 import { inverseAlg } from '../lib/cube';
 import LastLayerPreview from './LastLayerPreview';
@@ -15,6 +15,11 @@ interface Props {
 }
 
 export default function AlgDrillModal({ name, family, alg, scramble, onNext, onFinish, onClose }: Props) {
+  const [revealed, setRevealed] = useState(false);
+
+  // Every new scramble starts hidden again, so each repeat is a real recall check.
+  useEffect(() => setRevealed(false), [scramble]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -49,15 +54,26 @@ export default function AlgDrillModal({ name, family, alg, scramble, onNext, onF
           />
           <div className="drill-ref">
             <span className="drill-ref-label">Your algorithm</span>
-            <code>{alg}</code>
+            {revealed ? (
+              <code>{alg}</code>
+            ) : (
+              <button
+                type="button"
+                className="drill-reveal"
+                onClick={() => setRevealed(true)}
+                aria-label={`Reveal the algorithm for ${name}`}
+              >
+                Tap to reveal
+              </button>
+            )}
           </div>
         </div>
 
         <p className="drill-scramble">{scramble}</p>
 
         <p className="drill-note">
-          Scrambling a solved cube lands on exactly this case. Solve it, take another scramble to see it from a new
-          angle, and press finish when you are done.
+          Scrambling a solved cube lands on exactly this case. Solve it from memory, reveal the algorithm only when you
+          are stuck, and press finish when you are done.
         </p>
 
         <div className="drill-actions">

@@ -237,3 +237,26 @@ export const OLL_CASES: AlgCase[] = [
 ];
 
 export const ALG_CASES: AlgCase[] = [...OLL_CASES, ...PLL_CASES];
+
+/**
+ * The cases the four look last layer method covers: the nine of 2-look OLL (orient the edges
+ * with OLL 44 and 45, then orient the corners with the seven OCLL cases) and the six of
+ * 2-look PLL (permute the corners with T and Y, the edges with Ua, Ub, H and Z).
+ */
+export const FOUR_LOOK_NAMES: ReadonlySet<string> = new Set([
+  'OLL 21 (H)',
+  'OLL 22 (Pi)',
+  'OLL 23 (Headlights)',
+  'OLL 24 (T)',
+  'OLL 25 (Bowtie)',
+  'OLL 26 (Anti-Sune)',
+  'OLL 27 (Sune)',
+  'OLL 44 (P)',
+  'OLL 45 (T-Shape)',
+  'T perm',
+  'Y perm',
+  'Ua perm',
+  'Ub perm',
+  'H perm',
+  'Z perm',
+]);
