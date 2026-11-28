@@ -13,6 +13,11 @@
   --amber: #ffcb57;
   --red: #ff7067;
   --radius: 18px;
+  /* The bottom of the layout is static text (quick averages, page copy), so it only has to clear the
+     home indicator — not the whole safe area, which is sized for tappable controls. Used instead of
+     the full `env(safe-area-inset-bottom)` so an installed app does not show a toolbar-height strip
+     of empty background where the browser's bottom bar used to be. */
+  --safe-bottom-slim: calc(env(safe-area-inset-bottom) * 0.5);
   --mono: 'SF Mono', ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
 }
@@ -559,7 +564,7 @@ select option {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 20px 30px calc(16px + env(safe-area-inset-bottom));
+  padding: 20px 30px calc(16px + var(--safe-bottom-slim));
 }
 
 .scramble {
@@ -1787,7 +1792,7 @@ select option {
   }
 
   .stage {
-    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    padding: 14px 16px calc(14px + var(--safe-bottom-slim));
   }
 
   .scramble-text {
@@ -2493,7 +2498,7 @@ select option {
   }
 
   .stage {
-    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+    padding: 12px 14px max(12px, var(--safe-bottom-slim));
   }
 
   .scramble {
