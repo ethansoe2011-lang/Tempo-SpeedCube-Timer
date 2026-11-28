@@ -224,3 +224,40 @@ export function saveDB(db: DB, key: string = STORAGE_KEY): void {
     /* storage full or unavailable — the session still works in memory */
   }
 }
+
+/**
+ * The account save that has not been acknowledged yet, so a reload or a dropped connection while
+ * offline does not throw the work away. Only the copy for `key` is kept: two accounts on one browser
+ * never share a queue entry.
+ */
+const PENDING_SAVE_KEY = 'tempo.pending-save.v1';
+
+export function queuePendingSave(db: DB, key: string): void {
+  try {
+    localStorage.setItem(PENDING_SAVE_KEY, JSON.stringify({ key, db }));
+  } catch {
+    /* storage full or unavailable — the save still goes straight to the network */
+  }
+}
+
+export function readPendingSave(): { key: string; db: DB } | null {
+  try {
+    const raw = localStorage.getItem(PENDING_SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { key?: unknown; db?: unknown };
+    if (typeof parsed.key !== 'string' || !parsed.db || typeof parsed.db !== 'object') return null;
+    const db = parsed.db as Partial<DB>;
+    if (!Array.isArray(db.sessions) || db.sessions.length === 0) return null;
+    return { key: parsed.key, db: withDefaults(db as DB) };
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingSave(): void {
+  try {
+    localStorage.removeItem(PENDING_SAVE_KEY);
+  } catch {
+    /* nothing to clean up */
+  }
+}

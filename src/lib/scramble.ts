@@ -138,6 +138,58 @@ function clockScramble(): string {
   return pins.map((pin) => `${pin}${1 + randInt(6)}${maybe(0.5) ? '+' : '-'}`).join(' ');
 }
 
+/** WCA event ids under the names cubing.js uses (blindfolded is `333bf` there). */
+const CUBING_EVENT: Record<EventId, string> = {
+  '222': '222',
+  '333': '333',
+  '444': '444',
+  '555': '555',
+  '666': '666',
+  '777': '777',
+  '333oh': '333oh',
+  '333bld': '333bf',
+  pyram: 'pyram',
+  skewb: 'skewb',
+  minx: 'minx',
+  sq1: 'sq1',
+  clock: 'clock',
+};
+
+interface CubingScramble {
+  randomScrambleForEvent: (eventId: string) => Promise<{ toString(): string }>;
+}
+
+/**
+ * Where `scripts/copy-cubing.mjs` puts cubing.js, so the generator runs from our own origin. Built at
+ * runtime on purpose: given a plain string literal, Vite rewrites the import to a path it wants to
+ * transform, and it refuses to transform anything in `public/`.
+ */
+const cubingScrambleUrl = (): string => new URL('/cubing/scramble/index.js', location.href).href;
+
+let cubing: Promise<CubingScramble> | null = null;
+
+/**
+ * A WCA random-state scramble: the position is drawn uniformly and written in TNoodle's notation,
+ * by the TNoodle-derived generator cubing.js ships (the same wording the WCA uses, e.g. `Rw2`).
+ *
+ * Returns null when the generator cannot run (not downloaded yet, offline with no cache, an
+ * unsupported browser), so the caller can fall back to `generateScramble` and say so.
+ */
+export async function randomStateScramble(event: EventId): Promise<string | null> {
+  try {
+    cubing ??= import(/* @vite-ignore */ cubingScrambleUrl()) as Promise<CubingScramble>;
+    const { randomScrambleForEvent } = await cubing;
+    const alg = await randomScrambleForEvent(CUBING_EVENT[event]);
+    const text = alg.toString().trim();
+    return text.length > 0 ? text : null;
+  } catch (error) {
+    // A failed download must not poison the module cache for the next attempt.
+    cubing = null;
+    console.warn('Random-state scramble unavailable; using a random-move scramble instead.', error);
+    return null;
+  }
+}
+
 export function generateScramble(event: EventId): string {
   switch (event) {
     case '222':

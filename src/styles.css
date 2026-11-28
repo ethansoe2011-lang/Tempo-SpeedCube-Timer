@@ -601,6 +601,22 @@ select option {
   color: #c3ccdb;
 }
 
+/* The generator has not produced this scramble yet. */
+.scramble-text.pending {
+  color: var(--mute);
+}
+
+/* Marks a scramble that is not random-state, instead of letting it pass as one. */
+.scramble-note {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
 .timer-zone {
   position: relative;
   flex: 1;
@@ -2321,6 +2337,12 @@ select option {
 .sync-pill[data-state='error'] {
   color: var(--red);
   border-color: rgba(255, 112, 103, 0.35);
+}
+
+/* Saved on this device, waiting for the connection to come back. */
+.sync-pill[data-state='offline'] {
+  color: var(--mute);
+  border-color: var(--line-2);
 }
 
 .inline-form {

@@ -8,6 +8,8 @@ Cloudflare Worker with a D1 database.
 
 - **Timer** — hold to arm, release to start, any key to stop. Optional WCA inspection (15s, +2 from 12s, DNF from 15s), configurable hold time, and a "hide time while solving" mode.
 - **Sessions per event** — 13 events from 2x2x2 to 7x7x7, plus one-handed, blindfolded, Pyraminx, Skewb, Megaminx, Square-1 and Clock. Switching event opens that event's own session, so a session's solves and averages never mix events.
+- **WCA random-state scrambles** — generated in the browser by [cubing.js](https://js.cubing.net/cubing/scramble/), the TNoodle-derived generator the WCA ecosystem uses: the position is drawn uniformly instead of by a run of random turns, and the notation is TNoodle's (`Rw2`, `(1,0) /`, clock pins). The event rules follow the WCA's, including random-move counts for the puzzles where random-state is impractical.
+- **Offline first** — the built app is an installable PWA that precaches its shell and the scramble generator, keeps unsent account saves on the device until the connection returns, and holds a screen wake lock while the timer is armed or running.
 - **Rolling averages** — per-solve Ao5 in the solve list, plus quick Ao5/12/50/100 under the timer and best Ao5/12/50/100 in the right rail. Clicking a best average opens the solves that made it, and any of those times opens its scramble and cube preview.
 - **Scramble preview** — a live cube net of the current scramble docked bottom-right, and one in each solve's detail view.
 - **Reconstructions** — attach a step-by-step reconstruction (Cross, F2L 1–4, OLL, PLL for 3x3; a single step for other events) to any past solve. Each step gets a move count, an efficiency score against a benchmark, and your own 1–5 rating; the whole solve gets TPS, pre-solve rotations, an "areas to improve" list and a solved/unverified check against the scramble.
@@ -30,6 +32,41 @@ npm run dev          # http://localhost:5173
 This is enough for the timer, sessions, stats and settings. There is no real Worker on that port,
 so Freebuff sign-in is unavailable; the dev server answers `/api/me` and `/api/state` with a small
 fake account instead (next section).
+
+## Waste-free build inputs: the scramble generator
+
+`scripts/copy-cubing.mjs` copies `node_modules/cubing/dist/lib/cubing` to `public/cubing/` and
+rewrites the handful of bare imports cubing.js leaves behind (`random-uint-below`, `cubing/alg`,
+`cubing/puzzles`) so plain browser module loading resolves them. cubing.js builds its scramble
+worker from a URL relative to the file that spawns it, so the folder has to stay together exactly as
+shipped — bundling it through Vite would rewrite those paths. `npm run copy:cubing` does the work;
+`npm run dev` runs it first and `npm run build` runs it between the checks and `vite build`. The
+output is gitignored.
+
+The app imports it lazily as `/cubing/scramble/index.js` (`randomStateScramble` in
+`src/lib/scramble.ts`), so nothing of it is downloaded until a scramble is needed, and it loads from
+Tempo's own origin — which is what lets the service worker precache it for offline use. If the
+generator cannot load, the timer keeps working with the random-move fallback and says so rather
+than pretending the scramble is random-state.
+
+## Offline, installing, and the save queue
+
+`vite-plugin-pwa` turns the production build into an installable app: `manifest.webmanifest`,
+`icon.svg`, and a Workbox service worker that precaches the HTML, chunks and the whole
+`/cubing/` folder (the wasm is inlined in those chunks, so the folder is all it needs). Navigation
+falls back to `/index.html`, and `/api/*` and `/auth/*` are excluded from both the fallback and the
+cache, so account traffic always reaches the Worker. Updates use prompt semantics: a new deployment
+installs in the background and takes over on the next normal load, so a solve is never interrupted
+by a reload.
+
+Offline writes survive a reload. Before a save goes out, the payload is written to
+`localStorage` under `tempo.pending-save.v1`; it is cleared only once the Worker accepts it. While a
+queued save exists the app retries on the `online` event and every 15 seconds, and the sync pill
+reads `Saving…`, `Synced`, `Offline` or `Not saved` accordingly.
+
+While the timer is arming or running, `src/lib/wakeLock.ts` holds a Screen Wake Lock so a phone does
+not dim mid-solve; the lock is released when the timer returns to idle, and requested again when the
+tab becomes visible. Browsers without the API simply keep their normal screen timeout.
 
 ## Test the signed-in merge locally
 

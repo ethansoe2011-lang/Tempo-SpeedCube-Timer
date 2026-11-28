@@ -4,10 +4,11 @@ import type { EventId, Penalty, Settings, Solve } from '../lib/types';
 import { averageOf, fmt } from '../lib/stats';
 import { eventLabel } from '../lib/scramble';
 import { cubeSizeForEvent } from '../lib/cube';
+import { allowScreenSleep, keepScreenAwake } from '../lib/wakeLock';
 import { RefreshIcon } from './Icons';
 import CubePreview from './CubePreview';
 
-type Phase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running';
+export type Phase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running';
 
 const INSPECTION_MS = 15000;
 const STOP_GUARD_MS = 250;
@@ -37,21 +38,29 @@ const haptic = (ms: number) => {
 interface Props {
   eventId: EventId;
   scramble: string;
+  /** True while the random-state generator is still producing the next scramble. */
+  scramblePending: boolean;
+  /** Null until the shown scramble has a source; a fallback scramble is labelled as one. */
+  scrambleSource: 'random-state' | 'random-move' | null;
   solves: Solve[];
   settings: Settings;
   enabled: boolean;
   onSolve: (time: number, penalty: Penalty) => void;
   onNewScramble: () => void;
+  onPhaseChange?: (phase: Phase) => void;
 }
 
 export default function TimerStage({
   eventId,
   scramble,
+  scramblePending,
+  scrambleSource,
   solves,
   settings,
   enabled,
   onSolve,
   onNewScramble,
+  onPhaseChange,
 }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [display, setDisplay] = useState(0);
@@ -81,6 +90,19 @@ export default function TimerStage({
     phaseRef.current = next;
     setPhase(next);
   }, []);
+
+  // The app holds a freshly generated scramble until the timer is idle again.
+  useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [phase, onPhaseChange]);
+
+  // A phone must not dim halfway through an armed or running solve.
+  useEffect(() => {
+    if (phase === 'idle') allowScreenSleep();
+    else keepScreenAwake();
+  }, [phase]);
+
+  useEffect(() => allowScreenSleep, []);
 
   const clearHold = useCallback(() => {
     if (holdTimer.current !== null) {
@@ -379,11 +401,21 @@ export default function TimerStage({
       <div className="scramble">
         <div className="scramble-top">
           <span className="scramble-meta">{eventLabel(eventId)}</span>
+          {scrambleSource === 'random-move' && (
+            <span className="scramble-note" title="The random-state generator is unavailable; this scramble was made by random turns">
+              random-move fallback
+            </span>
+          )}
           <button className="icon-btn tiny" onClick={onNewScramble} title="New scramble" aria-label="New scramble">
             <RefreshIcon />
           </button>
         </div>
-        <p className={`scramble-text${scramble.length > 120 ? ' long' : ''}`}>{scramble}</p>
+        <p
+          className={`scramble-text${scramble.length > 120 ? ' long' : ''}${scramble ? '' : ' pending'}`}
+          data-source={scramble ? (scrambleSource ?? 'unknown') : 'pending'}
+        >
+          {scramble || (scramblePending ? 'Generating scramble…' : '—')}
+        </p>
       </div>
 
       <div

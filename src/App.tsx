@@ -9,14 +9,17 @@ import AuthPanel from './components/AuthPanel';
 import EventMenu from './components/EventMenu';
 import ReconstructionModal from './components/ReconstructionModal';
 import { CubeIcon, GearIcon, ListIcon } from './components/Icons';
-import { generateScramble } from './lib/scramble';
+import { generateScramble, randomStateScramble } from './lib/scramble';
 import {
   activateEvent,
   bootAccountDB,
+  clearPendingSave,
   dbKeyFor,
   guestHasWork,
   loadDB,
   newSession,
+  queuePendingSave,
+  readPendingSave,
   saveAccountState,
   saveDB,
   uid,
@@ -26,7 +29,8 @@ import { DEFAULT_ACCENT, hexToRgba, isValidAccent, themeVars } from './lib/theme
 import type { DB, EventId, Penalty, Settings, Solve } from './lib/types';
 
 type View = 'timer' | 'stats' | 'algs' | 'settings' | 'auth';
-type SyncState = 'idle' | 'saving' | 'saved' | 'error';
+type SyncState = 'idle' | 'saving' | 'saved' | 'error' | 'offline';
+type Phase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running';
 
 export default function App() {
   const [user, setUser] = useState<RemoteUser | null>(null);
@@ -43,7 +47,71 @@ export default function App() {
 
   const dbKey = dbKeyFor(user?.sub ?? null);
   const active = db.sessions.find((session) => session.id === db.activeId) ?? db.sessions[0];
-  const [scramble, setScramble] = useState(() => generateScramble(active.event));
+
+  /**
+   * A scramble is shown only once the random-state generator has produced it. The timer's phase
+   * decides when it may appear, so a scramble never changes under someone already inspecting it.
+   */
+  const [scramble, setScramble] = useState('');
+  const [scrambleLoading, setScrambleLoading] = useState(true);
+  /** Where the shown scramble came from: never claim random-state for a fallback. */
+  const [scrambleSource, setScrambleSource] = useState<'random-state' | 'random-move' | null>(null);
+  const phaseRef = useRef<Phase>('idle');
+  const scrambleRequest = useRef(0);
+  const pendingScramble = useRef<string | null>(null);
+
+  const showPendingScramble = useCallback(() => {
+    if (phaseRef.current !== 'idle') return;
+    const text = pendingScramble.current;
+    if (!text) return;
+    pendingScramble.current = null;
+    setScramble(text);
+    setScrambleSource('random-state');
+    setScrambleLoading(false);
+  }, []);
+
+  const requestScramble = useCallback(
+    (event: EventId) => {
+      const request = scrambleRequest.current + 1;
+      scrambleRequest.current = request;
+      pendingScramble.current = null;
+      setScramble('');
+      setScrambleSource(null);
+      setScrambleLoading(true);
+
+      // Waiting on the generator must not hold the timer hostage: after a moment a plain
+      // random-move scramble stands in, so a slow first download costs fairness, not the timer.
+      const fallback = window.setTimeout(() => {
+        if (scrambleRequest.current !== request) return;
+        setScramble(generateScramble(event));
+        setScrambleSource('random-move');
+        setScrambleLoading(false);
+      }, 1500);
+
+      void (async () => {
+        const text = await randomStateScramble(event);
+        if (scrambleRequest.current !== request) return;
+        window.clearTimeout(fallback);
+        if (!text) {
+          setScramble(generateScramble(event));
+          setScrambleSource('random-move');
+          setScrambleLoading(false);
+          return;
+        }
+        pendingScramble.current = text;
+        showPendingScramble();
+      })();
+    },
+    [showPendingScramble],
+  );
+
+  const handlePhase = useCallback(
+    (next: Phase) => {
+      phaseRef.current = next;
+      if (next === 'idle') showPendingScramble();
+    },
+    [showPendingScramble],
+  );
 
   // Who is signed in, and which database they own, comes from the server.
   useEffect(() => {
@@ -91,10 +159,16 @@ export default function App() {
 
     setSync('saving');
     const timer = window.setTimeout(async () => {
+      // Queued on the device first, so a save cut off by a reload or a dropped connection is still
+      // delivered the next time the app is open.
+      queuePendingSave(db, dbKey);
       // The signed-out copy is only emptied once its work has actually reached the account.
       const ok = await saveAccountState(db, guestWorkPending.current);
-      if (ok) guestWorkPending.current = false;
-      setSync(ok ? 'saved' : 'error');
+      if (ok) {
+        guestWorkPending.current = false;
+        clearPendingSave();
+      }
+      setSync(ok ? 'saved' : navigator.onLine === false ? 'offline' : 'error');
     }, 700);
 
     return () => window.clearTimeout(timer);
@@ -115,14 +189,58 @@ export default function App() {
     }
   }, [db.settings.accent, db.settings.bgTint]);
 
+  // Offline first: a save the account never acknowledged is retried when the connection returns,
+  // and now and then while the app stays open — not only when the data changes again.
+  useEffect(() => {
+    if (!ready || !user) return;
+
+    let cancelled = false;
+
+    const flush = async () => {
+      const pending = readPendingSave();
+      if (!pending || pending.key !== dbKey || cancelled) return;
+
+      setSync('saving');
+      const ok = await saveState(pending.db);
+      if (cancelled) return;
+
+      if (ok) {
+        guestWorkPending.current = false;
+        clearPendingSave();
+        setSync('saved');
+      } else {
+        setSync(navigator.onLine === false ? 'offline' : 'error');
+      }
+    };
+
+    void flush();
+    const onOnline = () => void flush();
+    window.addEventListener('online', onOnline);
+    const retry = window.setInterval(() => {
+      if (navigator.onLine !== false) void flush();
+    }, 15000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', onOnline);
+      window.clearInterval(retry);
+    };
+  }, [ready, user, dbKey]);
+
   const scrambleKey = useRef(`${active.id}:${active.event}`);
   useEffect(() => {
     const key = `${active.id}:${active.event}`;
     if (scrambleKey.current !== key) {
       scrambleKey.current = key;
-      setScramble(generateScramble(active.event));
+      requestScramble(active.event);
     }
-  }, [active.id, active.event]);
+  }, [active.id, active.event, requestScramble]);
+
+  useEffect(() => {
+    requestScramble(active.event);
+    // The event at mount only: later changes go through the effect above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -157,7 +275,8 @@ export default function App() {
         id: uid(),
         time: Math.max(0, Math.round(time)),
         penalty,
-        scramble,
+        // A solve timed while the generator was still working keeps the wording it was timed on.
+        scramble: scramble || generateScramble(active.event),
         event: active.event,
         date: Date.now(),
       };
@@ -168,9 +287,9 @@ export default function App() {
           session.id === prev.activeId ? { ...session, solves: [...session.solves, solve] } : session,
         ),
       }));
-      setScramble(generateScramble(active.event));
+      requestScramble(active.event);
     },
-    [active.event, scramble],
+    [active.event, scramble, requestScramble],
   );
 
   const patchSolves = useCallback((fn: (solves: Solve[]) => Solve[]) => {
@@ -260,8 +379,24 @@ export default function App() {
           <EventMenu eventId={active.event} onSelect={setEvent} />
 
           {user && (
-            <span className="sync-pill" data-state={sync} title="Save state for this account">
-              {sync === 'saving' ? 'Saving…' : sync === 'error' ? 'Not saved' : 'Synced'}
+            <span
+              className="sync-pill"
+              data-state={sync}
+              title={
+                sync === 'offline'
+                  ? 'Offline — kept on this device and sent when the connection returns'
+                  : sync === 'error'
+                    ? 'Not saved to your account yet — retrying'
+                    : 'Save state for this account'
+              }
+            >
+              {sync === 'saving'
+                ? 'Saving…'
+                : sync === 'offline'
+                  ? 'Offline'
+                  : sync === 'error'
+                    ? 'Not saved'
+                    : 'Synced'}
             </span>
           )}
 
@@ -331,11 +466,14 @@ export default function App() {
           <TimerStage
             eventId={active.event}
             scramble={scramble}
+            scramblePending={scrambleLoading}
+            scrambleSource={scrambleSource}
             solves={active.solves}
             settings={db.settings}
             enabled={!reconstructing}
             onSolve={addSolve}
-            onNewScramble={() => setScramble(generateScramble(active.event))}
+            onNewScramble={() => requestScramble(active.event)}
+            onPhaseChange={handlePhase}
           />
           <StatsRail solves={active.solves} eventId={active.event} />
         </div>

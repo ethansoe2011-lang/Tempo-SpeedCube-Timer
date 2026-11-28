@@ -6,3 +6,6 @@ dist/
 # local Worker state and the bundled Worker build output
 .wrangler/
 sites/worker.bundle.js
+
+# copied from node_modules/cubing on every dev start and build (scripts/copy-cubing.mjs)
+public/cubing/
