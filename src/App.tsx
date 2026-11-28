@@ -35,6 +35,8 @@ export default function App() {
   const [db, setDb] = useState<DB>(() => loadDB(dbKeyFor(null)));
   const [view, setView] = useState<View>('timer');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [accountMenu, setAccountMenu] = useState(false);
+  const accountWrapRef = useRef<HTMLDivElement | null>(null);
   const [reconstructing, setReconstructing] = useState<Solve | null>(null);
   /** Set while the signed-out database still holds work that this account has not received. */
   const guestWorkPending = useRef(false);
@@ -129,6 +131,25 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // The account button opens a small menu; anything outside it, or Escape, closes it again.
+  useEffect(() => {
+    if (!accountMenu) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!accountWrapRef.current?.contains(event.target as Node)) setAccountMenu(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountMenu(false);
+    };
+
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [accountMenu]);
 
   const addSolve = useCallback(
     (time: number, penalty: Penalty) => {
@@ -244,13 +265,27 @@ export default function App() {
             </span>
           )}
 
-          <button
-            className="account-btn"
-            onClick={() => setView(user ? 'settings' : 'auth')}
-            title={user ? `Signed in as ${displayName(user)}` : 'Sign in'}
-          >
-            {user ? displayName(user) : 'Sign in'}
-          </button>
+          <div className="account-wrap" ref={accountWrapRef}>
+            <button
+              className="account-btn"
+              aria-expanded={user ? accountMenu : undefined}
+              onClick={() => (user ? setAccountMenu((open) => !open) : setView('auth'))}
+              title={user ? `Signed in as ${displayName(user)}` : 'Sign in'}
+            >
+              {user ? displayName(user) : 'Sign in'}
+            </button>
+
+            {user && accountMenu && (
+              <div className="account-menu">
+                <form method="post" action="/auth/freebuff/signout">
+                  <input type="hidden" name="returnTo" value="/" />
+                  <button className="account-menu-item" type="submit">
+                    Sign out
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
 
           <button
             className="icon-btn mobile-only"
