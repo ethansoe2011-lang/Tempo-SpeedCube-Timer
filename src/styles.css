@@ -2417,9 +2417,9 @@ select option {
 @media (max-width: 700px) {
   .topbar {
     height: calc(54px + env(safe-area-inset-top));
-    padding-left: max(10px, env(safe-area-inset-left));
-    padding-right: max(10px, env(safe-area-inset-right));
-    gap: 7px;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+    gap: 8px;
   }
 
   .brand-name,
@@ -2428,33 +2428,17 @@ select option {
     display: none;
   }
 
+  .account-btn,
   .sync-pill {
     display: none;
   }
 
-  /* The name stays on phones, so signing out does not mean opening Settings first. */
-  .account-btn {
-    max-width: 60px;
-    height: 28px;
-    padding: 0 7px;
-    font-size: 11.5px;
-  }
-
-  .account-menu {
-    min-width: 148px;
-  }
-
-  .account-menu-item {
-    padding: 12px;
-    font-size: 13px;
-  }
-
   .topbar-right {
-    gap: 4px;
+    gap: 6px;
   }
 
   .view-nav button {
-    padding: 6px 6px;
+    padding: 6px 10px;
     font-size: 11.5px;
   }
 
@@ -2595,7 +2579,7 @@ select option {
   }
 
   .view-nav button {
-    padding: 6px 6px;
+    padding: 6px 8px;
   }
 }
 
@@ -2717,7 +2701,7 @@ select option {
 
 @media (max-width: 700px) {
   .view-nav button {
-    padding: 6px 6px;
+    padding: 6px 8px;
   }
 
   .page-head {
@@ -2730,8 +2714,7 @@ select option {
   }
 }
 
-@media (max-width: 420px) {
-  /* The logo's spot goes to the account button, which stays reachable on phones. */
+@media (max-width: 380px) {
   .brand-mark {
     display: none;
   }
