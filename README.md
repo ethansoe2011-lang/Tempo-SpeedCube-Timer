@@ -27,8 +27,28 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-This is enough for the timer, sessions, stats and settings. There is no Worker on that port, so
-sign-in is unavailable and everything stays in the browser as a guest.
+This is enough for the timer, sessions, stats and settings. There is no real Worker on that port,
+so Freebuff sign-in is unavailable; the dev server answers `/api/me` and `/api/state` with a small
+fake account instead (next section).
+
+## Test the signed-in merge locally
+
+`dev/fake-account.ts` is a dev-server-only plugin (serve mode, never part of a build) that
+impersonates an account, so the merge between signed-out work and an existing account can be
+exercised without real auth. Payloads live in memory for the life of the dev server, and a cookie
+(`tempo_dev_sub`) remembers who is signed in.
+
+```bash
+# become an account, then give it the payload it already has on the server
+curl -X POST localhost:5173/api/dev/signin -H 'content-type: application/json' -d '{"sub":"dev-alice"}'
+curl -X PUT  localhost:5173/api/state -H 'content-type: application/json' --data-binary @account.json
+
+curl -X POST localhost:5173/api/dev/signout              # back to a guest
+curl        'localhost:5173/api/dev/state?sub=dev-alice' # inspect what is stored
+curl -X DELETE 'localhost:5173/api/dev/state?sub=dev-alice'
+```
+
+Reload the page after changing the cookie: the app asks `/api/me` and `/api/state` once per load.
 
 ## Run the full app (Worker + database + accounts)
 
