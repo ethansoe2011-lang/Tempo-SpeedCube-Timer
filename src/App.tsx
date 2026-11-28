@@ -10,7 +10,16 @@ import EventMenu from './components/EventMenu';
 import ReconstructionModal from './components/ReconstructionModal';
 import { CubeIcon, GearIcon, ListIcon } from './components/Icons';
 import { generateScramble } from './lib/scramble';
-import { activateEvent, dbKeyFor, DEFAULT_SETTINGS, loadDB, newSession, saveDB, uid } from './lib/store';
+import {
+  activateEvent,
+  dbKeyFor,
+  DEFAULT_SETTINGS,
+  loadDB,
+  newSession,
+  saveDB,
+  takeGuestLearned,
+  uid,
+} from './lib/store';
 import { displayName, fetchState, fetchUser, saveState, type RemoteUser } from './lib/remote';
 import { DEFAULT_ACCENT, hexToRgba, isValidAccent, themeVars } from './lib/theme';
 import type { DB, EventId, Penalty, Settings, Solve } from './lib/types';
@@ -60,22 +69,23 @@ export default function App() {
         const next = withDefaults(remote);
         // A case marked learned on this browser stays learned. Union the account's list with the
         // signed-out database and the cached account copy, so work done while signed out is
-        // folded in rather than dropped by the account copy arriving from the server.
+        // folded in rather than dropped by the account copy arriving from the server. Taking
+        // the signed-out names empties that list, so the next account here starts clean.
         const cached = loadDB(key);
-        const guest = loadDB(dbKeyFor(null));
+        const guestLearned = takeGuestLearned();
         const merged: DB = {
           ...next,
-          learned: [...new Set([...next.learned, ...cached.learned, ...guest.learned])],
+          learned: [...new Set([...next.learned, ...cached.learned, ...guestLearned])],
         };
         saveDB(merged, key);
         setDb(merged);
       } else {
         // First sign-in on this account: adopt whatever is already in this browser.
         const local = withDefaults(loadDB(key));
-        const guest = loadDB(dbKeyFor(null));
+        const guestLearned = takeGuestLearned();
         const adopted: DB = {
           ...local,
-          learned: [...new Set([...local.learned, ...guest.learned])],
+          learned: [...new Set([...local.learned, ...guestLearned])],
         };
         setDb(adopted);
         void saveState(adopted);

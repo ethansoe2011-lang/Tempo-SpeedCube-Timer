@@ -85,16 +85,29 @@ function readLegacyLearned(): string[] | null {
  */
 function mergeLegacyLearned(db: DB, key: string): DB {
   const legacy = readLegacyLearned();
-  if (!legacy || legacy.length === 0) return db;
+  if (legacy === null) return db;
 
-  const next: DB = { ...db, learned: [...new Set([...db.learned, ...legacy])] };
-  saveDB(next, key);
+  const next: DB =
+    legacy.length === 0 ? db : { ...db, learned: [...new Set([...db.learned, ...legacy])] };
+  if (next !== db) saveDB(next, key);
   try {
     localStorage.removeItem(LEGACY_LEARNED_KEY);
   } catch {
     /* the names are saved either way; the stale key is harmless */
   }
   return next;
+}
+
+/**
+ * The signed-out learned set, emptied as it is read. An account that signs in on this browser
+ * takes these names over, and a different account signing in here must not inherit them too.
+ */
+export function takeGuestLearned(): string[] {
+  const key = dbKeyFor(null);
+  const guest = loadDB(key);
+  if (guest.learned.length === 0) return [];
+  saveDB({ ...guest, learned: [] }, key);
+  return guest.learned;
 }
 
 export function loadDB(key: string = STORAGE_KEY): DB {
