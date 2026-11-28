@@ -1,21 +1,27 @@
 /**
- * Copies cubing.js's runtime into `public/cubing/` so the browser loads it from Tempo's own origin.
+ * Copies just the part of cubing.js that Tempo's scramble generator needs into `public/cubing/`.
  *
- * cubing.js builds its scramble worker from a URL relative to the chunk that spawns it, and carries
- * its wasm inline, so the files have to stay together with their original layout. Bundling them
- * through Vite would rewrite those relative paths, so they are served as static files instead:
- * `import('/cubing/scramble/index.js')` resolves the same in `vite dev`, `vite build` and on the
- * deployed Worker, and the service worker can precache the whole folder for offline use.
+ * The package ships its whole toolkit (3D viewer, Bluetooth, every puzzle's UI), but
+ * `cubing/scramble` only reaches a share of it, so the reachable files are walked from its entry
+ * point instead of copying ~2.3 MiB of unrelated code — the service worker precaches this folder,
+ * so every file left out is cached space and download saved on a phone.
+ *
+ * The walk follows every relative path quoted in the copied sources, which covers static imports,
+ * `import(...)` calls for the per-puzzle solvers, and the worker script cubing.js spawns through
+ * `new URL('./chunks/inside-*.js', import.meta.url)`. Two self-references (`cubing/alg`,
+ * `cubing/puzzles`) and one real dependency (`random-uint-below`) are resolved and rewritten to
+ * relative paths, because plain browser module loading cannot resolve bare specifiers.
  *
  * `public/cubing/` is generated output and is gitignored.
  */
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(root, 'node_modules', 'cubing', 'dist', 'lib', 'cubing');
 const target = join(root, 'public', 'cubing');
+const vendorSource = join(root, 'node_modules', 'random-uint-below', 'dist', 'esm', 'index.js');
 
 const exists = async (path) => {
   try {
@@ -31,51 +37,69 @@ if (!(await exists(join(source, 'scramble', 'index.js')))) {
   process.exit(1);
 }
 
-await rm(target, { recursive: true, force: true });
-await mkdir(join(target, 'vendor'), { recursive: true });
-await cp(source, target, { recursive: true });
+/** cubing.js imports its own subpaths; those files have to be walked too. */
+const SELF_IMPORTS = { 'cubing/alg': 'alg/index.js', 'cubing/puzzles': 'puzzles/index.js' };
 
-/** The few packages cubing.js leaves as bare imports, mapped to files next to its own code. */
-const VENDOR = {
-  'random-uint-below': ['random-uint-below', 'dist', 'esm', 'index.js'],
-};
+const scratch = ['scramble/index.js'];
+const needed = new Set();
 
-const vendorPaths = { 'random-uint-below': join(target, 'vendor', 'random-uint-below.js') };
+while (scratch.length > 0) {
+  const file = scratch.pop();
+  if (needed.has(file)) continue;
 
-for (const [specifier, parts] of Object.entries(VENDOR)) {
-  await cp(join(root, 'node_modules', ...parts), vendorPaths[specifier]);
+  const absolute = join(source, file);
+  if (!(await exists(absolute))) continue;
+  needed.add(file);
+
+  const text = await readFile(absolute, 'utf8');
+  for (const match of text.matchAll(/["'](\.{1,2}\/[^"']+\.[a-z0-9]{2,5})["']/g)) {
+    scratch.push(normalize(join(dirname(file), match[1])));
+  }
+  for (const match of text.matchAll(/["'](cubing\/[^"']+)["']/g)) {
+    const mapped = SELF_IMPORTS[match[1]];
+    if (mapped) scratch.push(mapped);
+  }
 }
 
-/** `cubing/alg` and friends are self-references inside the package, not real packages. */
-const SELF = { 'cubing/alg': join(target, 'alg', 'index.js'), 'cubing/puzzles': join(target, 'puzzles', 'index.js') };
+await rm(target, { recursive: true, force: true });
+await mkdir(join(target, 'vendor'), { recursive: true });
 
-const specifierTargets = { ...vendorPaths, ...SELF };
+let bytes = 0;
+for (const file of needed) {
+  const to = join(target, file);
+  await mkdir(dirname(to), { recursive: true });
+  await copyFile(join(source, file), to);
+  bytes += (await stat(to)).size;
+}
+await copyFile(vendorSource, join(target, 'vendor', 'random-uint-below.js'));
+bytes += (await stat(join(target, 'vendor', 'random-uint-below.js'))).size;
 
-const jsFiles = async (dir) => {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const found = [];
-  for (const entry of entries) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) found.push(...(await jsFiles(full)));
-    else if (entry.name.endsWith('.js')) found.push(full);
-  }
-  return found;
+/** The bare specifiers left in the package, pointed at files sitting next to its own code. */
+const specifierTargets = {
+  'random-uint-below': join(target, 'vendor', 'random-uint-below.js'),
+  'cubing/alg': join(target, 'alg', 'index.js'),
+  'cubing/puzzles': join(target, 'puzzles', 'index.js'),
 };
 
 let rewritten = 0;
-for (const file of await jsFiles(target)) {
-  const text = await readFile(file, 'utf8');
+for (const file of needed) {
+  const path = join(target, file);
+  const text = await readFile(path, 'utf8');
   let next = text;
+
   for (const [specifier, destination] of Object.entries(specifierTargets)) {
     if (!next.includes(`"${specifier}"`)) continue;
-    const rel = relative(dirname(file), destination);
-    const path = rel.startsWith('.') ? rel : `./${rel}`;
-    next = next.split(`"${specifier}"`).join(`"${path}"`);
+    const relativePath = relative(dirname(path), destination);
+    const browserPath = relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
+    next = next.split(`"${specifier}"`).join(`"${browserPath}"`);
   }
+
   if (next !== text) {
-    await writeFile(file, next);
+    await writeFile(path, next);
     rewritten += 1;
   }
 }
 
-console.log(`copy-cubing: public/cubing/ refreshed (${rewritten} file(s) had imports made browser-resolvable)`);
+console.log(
+  `copy-cubing: ${needed.size} file(s), ${(bytes / 1024 / 1024).toFixed(2)} MiB (${rewritten} with imports made browser-resolvable)`,
+);

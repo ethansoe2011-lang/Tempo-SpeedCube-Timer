@@ -35,13 +35,19 @@ fake account instead (next section).
 
 ## Waste-free build inputs: the scramble generator
 
-`scripts/copy-cubing.mjs` copies `node_modules/cubing/dist/lib/cubing` to `public/cubing/` and
-rewrites the handful of bare imports cubing.js leaves behind (`random-uint-below`, `cubing/alg`,
-`cubing/puzzles`) so plain browser module loading resolves them. cubing.js builds its scramble
-worker from a URL relative to the file that spawns it, so the folder has to stay together exactly as
-shipped — bundling it through Vite would rewrite those paths. `npm run copy:cubing` does the work;
-`npm run dev` runs it first and `npm run build` runs it between the checks and `vite build`. The
-output is gitignored.
+`scripts/copy-cubing.mjs` copies the *import closure* of `cubing/scramble` from
+`node_modules/cubing/dist/lib/cubing` into `public/cubing/`: it walks every relative path quoted in
+the sources, which follows static imports, the `import(...)` calls for the per-puzzle solvers, and
+the worker script cubing.js spawns through `new URL('./chunks/inside-*.js', import.meta.url)`. That
+is 32 files / 1.5 MiB instead of the package's 2.3 MiB, and the whole folder is precached by the
+service worker, so every file left out is download and cache space saved on a phone. The handful of
+bare imports cubing.js leaves behind (`random-uint-below`, `cubing/alg`, `cubing/puzzles`) are
+rewritten to relative paths so plain browser module loading resolves them.
+
+cubing.js builds its scramble worker from a URL relative to the file that spawns it, so the folder
+has to stay together exactly as shipped — bundling it through Vite would rewrite those paths.
+`npm run copy:cubing` does the work; `npm run dev` runs it first and `npm run build` runs it between
+the checks and `vite build`. The output is gitignored.
 
 The app imports it lazily as `/cubing/scramble/index.js` (`randomStateScramble` in
 `src/lib/scramble.ts`), so nothing of it is downloaded until a scramble is needed, and it loads from
