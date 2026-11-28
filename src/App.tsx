@@ -32,6 +32,16 @@ type View = 'timer' | 'stats' | 'algs' | 'settings' | 'auth';
 type SyncState = 'idle' | 'saving' | 'saved' | 'error' | 'offline';
 type Phase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running';
 
+/**
+ * How long the timer waits for a random-state scramble before standing in a random-move one.
+ *
+ * Generous on purpose: 4x4 random-state takes a second or more even on a desktop, and a cold 4x4 or
+ * Square-1 generation on a phone can take a few seconds. Falling back sooner would badge a scramble
+ * that is about to arrive as `random-move`; this is a guard against a generator that cannot load or
+ * is genuinely stuck, not a budget for normal generation.
+ */
+const SCRAMBLE_FALLBACK_MS = 4000;
+
 export default function App() {
   const [user, setUser] = useState<RemoteUser | null>(null);
   const [ready, setReady] = useState(false);
@@ -79,14 +89,15 @@ export default function App() {
       setScrambleSource(null);
       setScrambleLoading(true);
 
-      // Waiting on the generator must not hold the timer hostage: after a moment a plain
-      // random-move scramble stands in, so a slow first download costs fairness, not the timer.
+      // Waiting on the generator must not hold the timer hostage: once the wait is clearly not normal
+      // generation a plain random-move scramble stands in, so a generator that never arrives costs
+      // fairness, not the timer.
       const fallback = window.setTimeout(() => {
         if (scrambleRequest.current !== request) return;
         setScramble(generateScramble(event));
         setScrambleSource('random-move');
         setScrambleLoading(false);
-      }, 1500);
+      }, SCRAMBLE_FALLBACK_MS);
 
       void (async () => {
         const text = await randomStateScramble(event);
