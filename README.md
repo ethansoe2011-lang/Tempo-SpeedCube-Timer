@@ -104,5 +104,5 @@ deploy.json                Sites deploy manifest
 - **Signed in:** the account is a Freebuff account. Your database lives in D1 under your `sub`; this browser keeps a local cache keyed by the same id, and unsynced changes are pushed a moment after you stop changing anything (watch the "Synced" pill in the top bar).
 - **Guest:** sessions live in `localStorage` under `tempo.db.v1` only.
 - **Scrambles are filtered random-move sequences**, not random-state, and they are not WCA-official scrambles — fine for practice, not for records.
-- **OLL/PLL coverage** is 51 of 57 OLL cases and 20 of 21 PLL cases. Cases whose standard algorithms need whole-cube rotations were left out because the F2L check cannot verify them.
+- **OLL/PLL coverage** is complete: all 57 OLL cases and all 21 PLL cases. Each algorithm is rotation-free, so the F2L check can verify that it solves the case it is filed under.
 - **One row per account** is deliberate: the whole database is a few kilobytes, so the sync is a single read or write rather than a merge protocol. Two devices editing at once resolve last-write-wins.

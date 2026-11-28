@@ -76,6 +76,11 @@ export const PLL_CASES: AlgCase[] = [
     family: 'PLL',
     algs: ["F R U' R' U' R U R' F' R U R' U' R' F R F'"],
   },
+  {
+    name: 'V perm',
+    family: 'PLL',
+    algs: ["R' U R' U' B' D B' D' B2 R' B' R B R"],
+  },
   { name: 'Z perm', family: 'PLL', algs: ["M' U M2 U M2 U M' U2 M2", "M' U M2 U M2 U M' U2 M2 U'"] },
 ];
 
@@ -109,6 +114,7 @@ export const OLL_CASES: AlgCase[] = [
   { name: 'OLL 11 (Downstairs)', family: 'OLL', algs: ["r' R2 U R' U R U2 R' U M'"] },
   { name: 'OLL 12 (Upstairs)', family: 'OLL', algs: ["M' R' U' R U' R' U2 R U' M"] },
   { name: 'OLL 13 (Gun)', family: 'OLL', algs: ["F U R U' R2 F' R U R U' R'"] },
+  { name: 'OLL 14 (Anti-Gun)', family: 'OLL', algs: ["R' F R U R' F' R F U' F'"] },
   {
     name: 'OLL 15 (Squeegee)',
     family: 'OLL',
@@ -120,6 +126,12 @@ export const OLL_CASES: AlgCase[] = [
     family: 'OLL',
     algs: ["R U R' U R' F R F' U2 R' F R F'"],
   },
+  {
+    name: 'OLL 18 (Crown)',
+    family: 'OLL',
+    algs: ["R U2 R2 F R F' U2 M' U R U' r'"],
+  },
+  { name: 'OLL 19 (Bunny)', family: 'OLL', algs: ["U S' R U R' S U' R' F R F'"] },
   {
     name: 'OLL 20 (Checkers)',
     family: 'OLL',
@@ -140,6 +152,16 @@ export const OLL_CASES: AlgCase[] = [
     name: 'OLL 28 (Stealth)',
     family: 'OLL',
     algs: ["r U R' U' M U R U' R'"],
+  },
+  {
+    name: 'OLL 29 (Spotted Chameleon)',
+    family: 'OLL',
+    algs: ["U R U R' U' R U' R' F' U' F R U R'"],
+  },
+  {
+    name: 'OLL 30 (Anti-Spotted Chameleon)',
+    family: 'OLL',
+    algs: ["U2 F U R U2' R' U' R U2 R' U' F'"],
   },
   { name: 'OLL 31 (Couch)', family: 'OLL', algs: ["R' U' F U R U' R' F' R"] },
   { name: 'OLL 32 (Anti-Couch)', family: 'OLL', algs: ["S R U R' U' R' F R f'"] },
@@ -196,6 +218,11 @@ export const OLL_CASES: AlgCase[] = [
     name: 'OLL 54 (Anti-Frying Pan)',
     family: 'OLL',
     algs: ["r U R' U R U' R' U R U2' r'"],
+  },
+  {
+    name: 'OLL 55 (Highway)',
+    family: 'OLL',
+    algs: ["U R' F R U R U' R2' F' R2 U' R' U R U R'"],
   },
   {
     name: 'OLL 56 (Streetlights)',
