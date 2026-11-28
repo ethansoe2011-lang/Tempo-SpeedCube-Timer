@@ -91,6 +91,13 @@ both register ahead of runtime-caching routes, so either one would answer naviga
 and make a deployment invisible until the tab was closed. The offline shell is declared as
 `precacheFallback` on the navigation route instead.
 
+`npm run check:sw` guards that in the generated worker, so a Workbox option change cannot quietly
+undo it: it reads `dist/sw.js` after `vite build` and fails the build if a navigation is answered by
+anything but the network-first `tempo-pages` route (a cache-first handler, a `NavigationRoute`, a
+restored `directoryIndex`), or if the route no longer falls back to the precached `/index.html`.
+`npm run build` runs it between `vite build` and the Worker bundle; `SW_CHECK_PATH` points it at
+a different worker file.
+
 Offline writes survive a reload. Before a save goes out, the payload is written to
 `localStorage` under `tempo.pending-save.v1`; it is cleared only once the Worker accepts it. While a
 queued save exists the app retries on the `online` event and every 15 seconds, and the sync pill
