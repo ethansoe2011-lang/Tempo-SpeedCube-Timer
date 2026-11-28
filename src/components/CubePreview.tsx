@@ -7,6 +7,8 @@ interface Props {
   eventId: EventId;
   width?: number;
   className?: string;
+  /** Overrides the default "scrambled cube" description for screen readers. */
+  label?: string;
 }
 
 const OFFSETS: Record<FaceName, [number, number]> = {
@@ -18,7 +20,7 @@ const OFFSETS: Record<FaceName, [number, number]> = {
   D: [1, 2],
 };
 
-export default function CubePreview({ scramble, eventId, width = 104, className }: Props) {
+export default function CubePreview({ scramble, eventId, width = 104, className, label }: Props) {
   const size = cubeSizeForEvent(eventId);
   const net = useMemo(() => (size ? cubeNet(scramble, size) : null), [scramble, size]);
 
@@ -34,7 +36,7 @@ export default function CubePreview({ scramble, eventId, width = 104, className 
       width={width}
       height={(width * 3) / 4}
       role="img"
-      aria-label={`Scrambled cube preview: ${scramble}`}
+      aria-label={label ?? `Scrambled cube preview: ${scramble}`}
     >
       {FACE_ORDER.map((face) => {
         const [ox, oy] = OFFSETS[face];

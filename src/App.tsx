@@ -4,6 +4,7 @@ import StatsRail from './components/StatsRail';
 import TimerStage from './components/TimerStage';
 import StatsPage from './components/StatsPage';
 import SettingsPage from './components/SettingsPage';
+import AlgsPage from './components/AlgsPage';
 import AuthPanel from './components/AuthPanel';
 import EventMenu from './components/EventMenu';
 import ReconstructionModal from './components/ReconstructionModal';
@@ -14,7 +15,7 @@ import { displayName, fetchState, fetchUser, saveState, type RemoteUser } from '
 import { DEFAULT_ACCENT, hexToRgba, isValidAccent, themeVars } from './lib/theme';
 import type { DB, EventId, Penalty, Settings, Solve } from './lib/types';
 
-type View = 'timer' | 'stats' | 'settings' | 'auth';
+type View = 'timer' | 'stats' | 'algs' | 'settings' | 'auth';
 type SyncState = 'idle' | 'saving' | 'saved' | 'error';
 
 const withDefaults = (db: DB): DB => ({
@@ -214,6 +215,9 @@ export default function App() {
             <button aria-pressed={view === 'stats'} onClick={() => setView('stats')}>
               Stats
             </button>
+            <button aria-pressed={view === 'algs'} onClick={() => setView('algs')}>
+              Algs
+            </button>
           </nav>
 
           <EventMenu eventId={active.event} onSelect={setEvent} />
@@ -287,6 +291,8 @@ export default function App() {
       )}
 
       {view === 'stats' && <StatsPage session={active} />}
+
+      {view === 'algs' && <AlgsPage />}
 
       {view === 'settings' && (
         <SettingsPage

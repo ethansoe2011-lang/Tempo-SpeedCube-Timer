@@ -198,6 +198,55 @@ function locate(face: FaceName, x: number, y: number, z: number, plane: number):
   }
 }
 
+/**
+ * The moves that produce an algorithm's case from a solved cube: the algorithm rewritten
+ * backwards with every turn inverted. Applying it to a solved cube gives the exact state
+ * the algorithm solves, which is what the algorithm reference draws.
+ */
+export function inverseAlg(alg: string): string {
+  return alg
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .reverse()
+    .map((token) => {
+      const match = /^(\d*)([A-Za-z])(w?)(['2]{1,2})?$/.exec(token);
+      if (!match) return '';
+
+      const [, width, letter, wide, suffix = ''] = match;
+      const turns = suffix.includes('2') ? 2 : suffix.includes("'") ? 3 : 1;
+      const inverted = (4 - turns) % 4;
+      const base = `${width}${letter}${wide}`;
+
+      if (inverted === 0) return '';
+      return inverted === 2 ? `${base}2` : inverted === 3 ? `${base}'` : base;
+    })
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * The last layer seen from above, the way OLL and PLL charts draw it: the 3x3 top face
+ * with the top row of each side face around it (back up, front down). Only those 21
+ * stickers differ between cases; the four corners of the 5x5 grid are not stickers.
+ */
+export function lastLayerView(net: CubeNet): (FaceName | null)[][] {
+  const grid: (FaceName | null)[][] = Array.from({ length: 5 }, () => Array<FaceName | null>(5).fill(null));
+
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3; col += 1) grid[row + 1][col + 1] = net.U[row][col];
+  }
+
+  // Each side face's top row runs along its edge of the top face; B and R are read
+  // right-to-left because of how their stickers are addressed in the net.
+  for (let col = 0; col < 3; col += 1) grid[0][col + 1] = net.B[0][2 - col];
+  for (let row = 0; row < 3; row += 1) grid[row + 1][0] = net.L[0][row];
+  for (let row = 0; row < 3; row += 1) grid[row + 1][4] = net.R[0][2 - row];
+  for (let col = 0; col < 3; col += 1) grid[4][col + 1] = net.F[0][col];
+
+  return grid;
+}
+
 export function isSolvedNet(net: CubeNet): boolean {
   return FACE_ORDER.every((face) => net[face].every((row) => row.every((value) => value === face)));
 }

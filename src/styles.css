@@ -2561,3 +2561,114 @@ select option {
     padding: 5px 8px;
   }
 }
+
+/* ---------- algorithms page ---------- */
+
+.alg-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+
+.alg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(266px, 1fr));
+  gap: 10px;
+}
+
+.alg-card {
+  padding: 13px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.alg-card h2 {
+  margin: 0 0 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.alg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.alg-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.alg-cube {
+  flex: none;
+  display: block;
+}
+
+.alg-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.alg-body code {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.alg-row + .alg-row .alg-body code {
+  color: var(--dim);
+}
+
+.alg-tag {
+  flex: none;
+  margin-top: 2px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+@media (max-width: 700px) {
+  .view-nav button {
+    padding: 6px 8px;
+  }
+
+  .page-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .alg-meta-note {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .brand-mark {
+    display: none;
+  }
+
+  .view-nav button {
+    padding: 6px 6px;
+  }
+}
