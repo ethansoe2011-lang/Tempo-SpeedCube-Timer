@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { EventId, Penalty, Settings, Solve } from '../lib/types';
 import { averageOf, fmt } from '../lib/stats';
 import { eventLabel } from '../lib/scramble';
@@ -10,6 +11,23 @@ type Phase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running';
 
 const INSPECTION_MS = 15000;
 const STOP_GUARD_MS = 250;
+/** Where the scramble preview was last dragged to, in stage pixels. */
+const DOCK_POS_KEY = 'tempo.preview.pos.v1';
+
+type DockPos = { x: number; y: number };
+
+const clampWithin = (value: number, max: number) => Math.min(Math.max(value, 0), Math.max(0, max));
+
+function readDockPos(): DockPos | null {
+  try {
+    const raw = localStorage.getItem(DOCK_POS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DockPos>;
+    return typeof parsed.x === 'number' && typeof parsed.y === 'number' ? { x: parsed.x, y: parsed.y } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Phones buzz when the timer arms and when it stops; other devices ignore this. */
 const haptic = (ms: number) => {
@@ -38,6 +56,12 @@ export default function TimerStage({
   const [phase, setPhase] = useState<Phase>('idle');
   const [display, setDisplay] = useState(0);
   const [inspection, setInspection] = useState(0);
+  const [dockPos, setDockPos] = useState<DockPos | null>(readDockPos);
+
+  const stageRef = useRef<HTMLElement | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ pointerId: number; dx: number; dy: number } | null>(null);
+  const dockMoved = dockPos !== null;
 
   const phaseRef = useRef<Phase>('idle');
   const startAt = useRef(0);
@@ -266,8 +290,92 @@ export default function TimerStage({
 
   const quick = [5, 12, 50, 100].map((n) => ({ n, value: averageOf(solves, n) }));
 
+  // The scramble preview is dragged inside the stage; the spot is remembered on this device.
+  const dockPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const dock = dockRef.current;
+    const stage = stageRef.current;
+    if (!dock || !stage) return;
+
+    const dockRect = dock.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      dx: event.clientX - dockRect.left,
+      dy: event.clientY - dockRect.top,
+    };
+    // Pin the dock where it sits now, so the first move does not jump under the pointer.
+    setDockPos({ x: dockRect.left - stageRect.left, y: dockRect.top - stageRect.top });
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // No active pointer to capture (rare); the dock still follows the pointer.
+    }
+    event.preventDefault();
+  };
+
+  const dockPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const dock = dockRef.current;
+    const stage = stageRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !dock || !stage) return;
+
+    const rect = stage.getBoundingClientRect();
+    setDockPos({
+      x: clampWithin(event.clientX - rect.left - drag.dx, rect.width - dock.offsetWidth),
+      y: clampWithin(event.clientY - rect.top - drag.dy, rect.height - dock.offsetHeight),
+    });
+  };
+
+  const dockPointerUp = () => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+
+    const dock = dockRef.current;
+    const stage = stageRef.current;
+    if (!dock || !stage) return;
+
+    const dockRect = dock.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    try {
+      localStorage.setItem(
+        DOCK_POS_KEY,
+        JSON.stringify({
+          x: Math.round(dockRect.left - stageRect.left),
+          y: Math.round(dockRect.top - stageRect.top),
+        }),
+      );
+    } catch {
+      // Storage unavailable: the spot still holds until the page is reloaded.
+    }
+  };
+
+  // A smaller window must not leave the dock hanging outside the stage.
+  useEffect(() => {
+    if (!dockMoved) return;
+
+    const keepInside = () => {
+      const dock = dockRef.current;
+      const stage = stageRef.current;
+      if (!dock || !stage) return;
+
+      const rect = stage.getBoundingClientRect();
+      setDockPos((current) =>
+        current
+          ? {
+              x: clampWithin(current.x, rect.width - dock.offsetWidth),
+              y: clampWithin(current.y, rect.height - dock.offsetHeight),
+            }
+          : current,
+      );
+    };
+
+    window.addEventListener('resize', keepInside);
+    return () => window.removeEventListener('resize', keepInside);
+  }, [dockMoved]);
+
   return (
-    <section className="stage">
+    <section className="stage" ref={stageRef}>
       <div className="scramble">
         <div className="scramble-top">
           <span className="scramble-meta">{eventLabel(eventId)}</span>
@@ -325,7 +433,18 @@ export default function TimerStage({
       </div>
 
       {cubeSizeForEvent(eventId) !== null && (
-        <div className="preview-dock" aria-hidden="true">
+        <div
+          ref={dockRef}
+          className="preview-dock"
+          style={dockPos ? { left: dockPos.x, top: dockPos.y, right: 'auto', bottom: 'auto' } : undefined}
+          onPointerDown={dockPointerDown}
+          onPointerMove={dockPointerMove}
+          onPointerUp={dockPointerUp}
+          onPointerCancel={dockPointerUp}
+          onLostPointerCapture={dockPointerUp}
+          title="Drag to move"
+          aria-hidden="true"
+        >
           <CubePreview scramble={scramble} eventId={eventId} width={104} />
         </div>
       )}

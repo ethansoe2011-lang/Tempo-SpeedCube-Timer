@@ -1173,7 +1173,18 @@ select option {
   background: rgba(12, 15, 19, 0.78);
   backdrop-filter: blur(6px);
   opacity: 0.9;
-  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.preview-dock:hover {
+  opacity: 1;
+  border-color: var(--accent-ring);
+}
+
+.preview-dock:active {
+  cursor: grabbing;
 }
 
 .preview-dock svg {
