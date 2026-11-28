@@ -99,15 +99,60 @@ function mergeLegacyLearned(db: DB, key: string): DB {
 }
 
 /**
- * The signed-out learned set, emptied as it is read. An account that signs in on this browser
- * takes these names over, and a different account signing in here must not inherit them too.
+ * Whether the signed-out database holds anything worth carrying into an account.
  */
-export function takeGuestLearned(): string[] {
+export function guestHasWork(guest: DB): boolean {
+  return guest.learned.length > 0 || guest.sessions.some((session) => session.solves.length > 0);
+}
+
+/** A session name not already used by `sessions`. */
+function uniqueName(sessions: Session[], name: string): string {
+  const taken = new Set(sessions.map((session) => session.name));
+  if (!taken.has(name)) return name;
+
+  let n = 2;
+  while (taken.has(`${name} ${n}`)) n += 1;
+  return `${name} ${n}`;
+}
+
+/**
+ * Folds the work done while signed out into an account database: learned names are unioned and
+ * every solved session is appended under a name the account does not already use. Solves merge
+ * by id, so folding the same guest database twice cannot duplicate anything.
+ */
+export function foldGuestWork(account: DB, guest: DB): DB {
+  const sessions = [...account.sessions];
+  const indexById = new Map(sessions.map((session, index) => [session.id, index] as const));
+
+  for (const session of guest.sessions) {
+    if (session.solves.length === 0) continue;
+
+    const at = indexById.get(session.id);
+    if (at === undefined) {
+      sessions.push({ ...session, name: uniqueName(sessions, `${session.name} (signed out)`) });
+      indexById.set(session.id, sessions.length - 1);
+      continue;
+    }
+
+    const existing = sessions[at];
+    const known = new Set(existing.solves.map((solve) => solve.id));
+    const extra = session.solves.filter((solve) => !known.has(solve.id));
+    sessions[at] = { ...existing, solves: [...existing.solves, ...extra] };
+  }
+
+  return {
+    ...account,
+    sessions,
+    learned: [...new Set([...account.learned, ...guest.learned])],
+  };
+}
+
+/** Empties the signed-out database once its work has reached an account. */
+export function clearGuestDB(): void {
   const key = dbKeyFor(null);
   const guest = loadDB(key);
-  if (guest.learned.length === 0) return [];
-  saveDB({ ...guest, learned: [] }, key);
-  return guest.learned;
+  const session = newSession('Session 1', guest.sessions[0]?.event ?? '333');
+  saveDB({ ...guest, sessions: [session], activeId: session.id, learned: [] }, key);
 }
 
 export function loadDB(key: string = STORAGE_KEY): DB {

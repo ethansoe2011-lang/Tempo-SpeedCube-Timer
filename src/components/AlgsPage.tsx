@@ -47,6 +47,9 @@ export default function AlgsPage({ learned, onLearnedChange }: Props) {
       scramble: scrambleFor(item.algs[0]),
     });
 
+  /** Undoes a mistaken tap, and the removal travels in the same synced list. */
+  const unmark = (name: string) => onLearnedChange(learned.filter((entry) => entry !== name));
+
   const finishDrill = () => {
     const name = drill?.name;
     setDrill(null);
@@ -132,14 +135,27 @@ export default function AlgsPage({ learned, onLearnedChange }: Props) {
                   {item.name}
                   {isLearned && <span className="alg-learned-tag">learned</span>}
                 </h2>
-                <button
-                  type="button"
-                  className="alg-learn"
-                  onClick={() => startDrill(item)}
-                  aria-label={isLearned ? `Learn ${item.name} again` : `Learn ${item.name}`}
-                >
-                  Learn
-                </button>
+                <div className="alg-card-actions">
+                  {isLearned && (
+                    <button
+                      type="button"
+                      className="alg-unlearn"
+                      onClick={() => unmark(item.name)}
+                      aria-label={`Unmark ${item.name} as learned`}
+                      title="Mark this case as not learned again"
+                    >
+                      Unlearn
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="alg-learn"
+                    onClick={() => startDrill(item)}
+                    aria-label={isLearned ? `Learn ${item.name} again` : `Learn ${item.name}`}
+                  >
+                    Learn
+                  </button>
+                </div>
               </div>
 
               <div className="alg-rows">

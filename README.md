@@ -101,8 +101,9 @@ deploy.json                Sites deploy manifest
 
 ## Notes and limits
 
-- **Signed in:** the account is a Freebuff account. Your database lives in D1 under your `sub`; this browser keeps a local cache keyed by the same id, and unsynced changes are pushed a moment after you stop changing anything (watch the "Synced" pill in the top bar). The OLL/PLL cases marked learned travel in the same payload, so they follow you between devices.
-- **Guest:** sessions and learned cases live in `localStorage` under `tempo.db.v1` only. Signing in moves them onto the account; the browser-only `tempo.algs.learned.v1` key from earlier versions is folded in and removed on first load.
+- **Signed in:** the account is a Freebuff account. Your database lives in D1 under your `sub`; this browser keeps a local cache keyed by the same id, and unsynced changes are pushed a moment after you stop changing anything (watch the "Synced" pill in the top bar). The OLL/PLL cases marked learned travel in the same payload, so they follow you between devices — marking and unmarking both.
+- **Guest:** sessions and learned cases live in `localStorage` under `tempo.db.v1` only. Signing in folds them into the account: solved sessions are appended under a "(signed out)" name and learned cases are added to the account's list. The signed-out copy is emptied once that save succeeds, so the next account signing in on this browser does not inherit it. The browser-only `tempo.algs.learned.v1` key from earlier versions is folded in and removed on first load.
+- **Removals win:** the account copy from the server is the base of the merge, so a case unmarked on any device stays unmarked; only signed-out work is added on top.
 - **Scrambles are filtered random-move sequences**, not random-state, and they are not WCA-official scrambles — fine for practice, not for records.
 - **OLL/PLL coverage** is complete: all 57 OLL cases and all 21 PLL cases. Each algorithm is rotation-free, so the F2L check can verify that it solves the case it is filed under.
 - **One row per account** is deliberate: the whole database is a few kilobytes, so the sync is a single read or write rather than a merge protocol. Two devices editing at once resolve last-write-wins.

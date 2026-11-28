@@ -12,12 +12,14 @@ import { CubeIcon, GearIcon, ListIcon } from './components/Icons';
 import { generateScramble } from './lib/scramble';
 import {
   activateEvent,
+  clearGuestDB,
   dbKeyFor,
   DEFAULT_SETTINGS,
+  foldGuestWork,
+  guestHasWork,
   loadDB,
   newSession,
   saveDB,
-  takeGuestLearned,
   uid,
 } from './lib/store';
 import { displayName, fetchState, fetchUser, saveState, type RemoteUser } from './lib/remote';
@@ -41,6 +43,8 @@ export default function App() {
   const [view, setView] = useState<View>('timer');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [reconstructing, setReconstructing] = useState<Solve | null>(null);
+  /** Set while the signed-out database still holds work that this account has not received. */
+  const guestWorkPending = useRef(false);
 
   const dbKey = dbKeyFor(user?.sub ?? null);
   const active = db.sessions.find((session) => session.id === db.activeId) ?? db.sessions[0];
@@ -65,30 +69,21 @@ export default function App() {
       const remote = await fetchState();
       if (cancelled) return;
 
+      const guest = loadDB(dbKeyFor(null));
+      guestWorkPending.current = guestHasWork(guest);
+
       if (remote) {
-        const next = withDefaults(remote);
-        // A case marked learned on this browser stays learned. Union the account's list with the
-        // signed-out database and the cached account copy, so work done while signed out is
-        // folded in rather than dropped by the account copy arriving from the server. Taking
-        // the signed-out names empties that list, so the next account here starts clean.
-        const cached = loadDB(key);
-        const guestLearned = takeGuestLearned();
-        const merged: DB = {
-          ...next,
-          learned: [...new Set([...next.learned, ...cached.learned, ...guestLearned])],
-        };
+        // Work done while signed out (solves and learned cases) is folded in, so the account copy
+        // arriving from the server cannot drop it. The account copy itself is the base: a case
+        // unmarked here must stay unmarked when it comes back, so it is not re-unioned.
+        const merged = foldGuestWork(withDefaults(remote), guest);
         saveDB(merged, key);
         setDb(merged);
       } else {
         // First sign-in on this account: adopt whatever is already in this browser.
-        const local = withDefaults(loadDB(key));
-        const guestLearned = takeGuestLearned();
-        const adopted: DB = {
-          ...local,
-          learned: [...new Set([...local.learned, ...guestLearned])],
-        };
-        setDb(adopted);
-        void saveState(adopted);
+        const merged = foldGuestWork(withDefaults(loadDB(key)), guest);
+        setDb(merged);
+        void saveState(merged);
       }
 
       setReady(true);
@@ -108,6 +103,11 @@ export default function App() {
     const timer = window.setTimeout(async () => {
       const ok = await saveState(db);
       setSync(ok ? 'saved' : 'error');
+      // The signed-out copy is only emptied once its work has actually reached the account.
+      if (ok && guestWorkPending.current) {
+        guestWorkPending.current = false;
+        clearGuestDB();
+      }
     }, 700);
 
     return () => window.clearTimeout(timer);
