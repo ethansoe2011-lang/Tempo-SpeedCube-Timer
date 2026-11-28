@@ -1,30 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FOUR_LOOK_NAMES, OLL_CASES, PLL_CASES, type AlgCase, type AlgFamily } from '../lib/algs';
 import { inverseAlg } from '../lib/cube';
 import AlgDrillModal from './AlgDrillModal';
 import LastLayerPreview from './LastLayerPreview';
 
-const LEARNED_KEY = 'tempo.algs.learned.v1';
 const AUFS = ['', 'U', 'U2', "U'"];
-
-function loadLearned(): string[] {
-  try {
-    const raw = localStorage.getItem(LEARNED_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLearned(names: string[]): void {
-  try {
-    localStorage.setItem(LEARNED_KEY, JSON.stringify(names));
-  } catch {
-    // Storage unavailable: the case still keeps its highlight for this visit.
-  }
-}
 
 /**
  * A scramble that lands on this exact case: the algorithm written backwards, then an AUF.
@@ -43,9 +23,14 @@ interface Drill {
   scramble: string;
 }
 
-export default function AlgsPage() {
+interface Props {
+  /** Learned case names, kept in the account database so they follow the solver. */
+  learned: string[];
+  onLearnedChange: (names: string[]) => void;
+}
+
+export default function AlgsPage({ learned, onLearnedChange }: Props) {
   const [family, setFamily] = useState<AlgFamily>('OLL');
-  const [learned, setLearned] = useState<string[]>(loadLearned);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [fourLook, setFourLook] = useState(false);
   const [unlearnedOnly, setUnlearnedOnly] = useState(false);
@@ -53,8 +38,6 @@ export default function AlgsPage() {
   const cases = fourLook ? setCases.filter((item) => FOUR_LOOK_NAMES.has(item.name)) : setCases;
   const remaining = cases.filter((item) => !learned.includes(item.name)).length;
   const shown = unlearnedOnly ? cases.filter((item) => !learned.includes(item.name)) : cases;
-
-  useEffect(() => saveLearned(learned), [learned]);
 
   const startDrill = (item: AlgCase) =>
     setDrill({
@@ -67,8 +50,8 @@ export default function AlgsPage() {
   const finishDrill = () => {
     const name = drill?.name;
     setDrill(null);
-    if (!name) return;
-    setLearned((prev) => (prev.includes(name) ? prev : [...prev, name]));
+    if (!name || learned.includes(name)) return;
+    onLearnedChange([...learned, name]);
   };
 
   return (

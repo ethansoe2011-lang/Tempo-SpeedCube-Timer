@@ -21,6 +21,7 @@ type SyncState = 'idle' | 'saving' | 'saved' | 'error';
 const withDefaults = (db: DB): DB => ({
   ...db,
   settings: { ...DEFAULT_SETTINGS, ...(db.settings ?? {}) },
+  learned: Array.isArray(db.learned) ? db.learned.filter((name) => typeof name === 'string') : [],
 });
 
 export default function App() {
@@ -57,13 +58,27 @@ export default function App() {
 
       if (remote) {
         const next = withDefaults(remote);
-        saveDB(next, key);
-        setDb(next);
+        // A case marked learned on this browser stays learned. Union the account's list with the
+        // signed-out database and the cached account copy, so work done while signed out is
+        // folded in rather than dropped by the account copy arriving from the server.
+        const cached = loadDB(key);
+        const guest = loadDB(dbKeyFor(null));
+        const merged: DB = {
+          ...next,
+          learned: [...new Set([...next.learned, ...cached.learned, ...guest.learned])],
+        };
+        saveDB(merged, key);
+        setDb(merged);
       } else {
         // First sign-in on this account: adopt whatever is already in this browser.
         const local = withDefaults(loadDB(key));
-        setDb(local);
-        void saveState(local);
+        const guest = loadDB(dbKeyFor(null));
+        const adopted: DB = {
+          ...local,
+          learned: [...new Set([...local.learned, ...guest.learned])],
+        };
+        setDb(adopted);
+        void saveState(adopted);
       }
 
       setReady(true);
@@ -184,6 +199,12 @@ export default function App() {
   const updateSettings = (patch: Partial<Settings>) =>
     setDb((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
 
+  // Learned cases live in the same account payload as sessions and settings, so they sync.
+  const setLearned = useCallback(
+    (learned: string[]) => setDb((prev) => ({ ...prev, learned })),
+    [],
+  );
+
   if (!ready) {
     return (
       <div className="app boot">
@@ -292,7 +313,7 @@ export default function App() {
 
       {view === 'stats' && <StatsPage session={active} />}
 
-      {view === 'algs' && <AlgsPage />}
+      {view === 'algs' && <AlgsPage learned={db.learned} onLearnedChange={setLearned} />}
 
       {view === 'settings' && (
         <SettingsPage

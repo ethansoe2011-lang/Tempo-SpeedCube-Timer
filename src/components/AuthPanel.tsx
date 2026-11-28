@@ -24,8 +24,9 @@ export default function AuthPanel({ user, onGuest }: Props) {
         ) : (
           <>
             <p className="page-sub">
-              Sessions, solves and settings follow you to any device you sign in on. New here? Signing in
-              creates your account with Google, GitHub or Apple in one step — there is no form to fill in.
+              Sessions, solves, settings and the cases you have learned follow you to any device you sign in
+              on. New here? Signing in creates your account with Google, GitHub or Apple in one step — there
+              is no form to fill in.
             </p>
 
             <a className="primary-btn auth-signin" href={signInHref('/')}>

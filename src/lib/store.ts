@@ -2,6 +2,8 @@ import { eventLabel } from './scramble';
 import type { DB, EventId, Session, Settings } from './types';
 
 const STORAGE_KEY = 'tempo.db.v1';
+/** Where earlier versions kept the learned set, before it moved into the synced database. */
+const LEGACY_LEARNED_KEY = 'tempo.algs.learned.v1';
 
 export const DEFAULT_SETTINGS: Settings = {
   inspection: false,
@@ -53,13 +55,52 @@ export function activateEvent(db: DB, event: EventId): DB {
 
 function freshDB(): DB {
   const session = newSession('Session 1');
-  return { version: 1, sessions: [session], activeId: session.id, settings: { ...DEFAULT_SETTINGS } };
+  return {
+    version: 1,
+    sessions: [session],
+    activeId: session.id,
+    settings: { ...DEFAULT_SETTINGS },
+    learned: [],
+  };
+}
+
+/**
+ * Learned-case names left behind by the browser-only version, or null when that key is absent
+ * or unreadable. Reading does not clear it: mergeLegacyLearned does that once it has saved.
+ */
+function readLegacyLearned(): string[] | null {
+  try {
+    const raw = localStorage.getItem(LEGACY_LEARNED_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === 'string') : [];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Folds the browser-only learned set into `db` and stores the result before dropping the old
+ * key, so a second load before the next save still sees the migrated names.
+ */
+function mergeLegacyLearned(db: DB, key: string): DB {
+  const legacy = readLegacyLearned();
+  if (!legacy || legacy.length === 0) return db;
+
+  const next: DB = { ...db, learned: [...new Set([...db.learned, ...legacy])] };
+  saveDB(next, key);
+  try {
+    localStorage.removeItem(LEGACY_LEARNED_KEY);
+  } catch {
+    /* the names are saved either way; the stale key is harmless */
+  }
+  return next;
 }
 
 export function loadDB(key: string = STORAGE_KEY): DB {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return freshDB();
+    if (!raw) return mergeLegacyLearned(freshDB(), key);
 
     const parsed = JSON.parse(raw) as Partial<DB>;
     const sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
@@ -67,16 +108,22 @@ export function loadDB(key: string = STORAGE_KEY): DB {
       (s): s is Session => Boolean(s && typeof s.id === 'string' && Array.isArray(s.solves)),
     );
 
-    if (valid.length === 0) return freshDB();
+    if (valid.length === 0) return mergeLegacyLearned(freshDB(), key);
 
     const activeId = valid.some((s) => s.id === parsed.activeId) ? (parsed.activeId as string) : valid[0].id;
 
-    return {
-      version: 1,
-      sessions: valid,
-      activeId,
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
-    };
+    return mergeLegacyLearned(
+      {
+        version: 1,
+        sessions: valid,
+        activeId,
+        settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+        learned: Array.isArray(parsed.learned)
+          ? parsed.learned.filter((name): name is string => typeof name === 'string')
+          : [],
+      },
+      key,
+    );
   } catch {
     return freshDB();
   }

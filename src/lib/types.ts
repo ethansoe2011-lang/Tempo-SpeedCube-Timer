@@ -78,4 +78,6 @@ export interface DB {
   sessions: Session[];
   activeId: string;
   settings: Settings;
+  /** Names of the OLL/PLL cases marked learned on the Algs tab. */
+  learned: string[];
 }
