@@ -11,6 +11,11 @@ type Phase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running';
 const INSPECTION_MS = 15000;
 const STOP_GUARD_MS = 250;
 
+/** Phones buzz when the timer arms and when it stops; other devices ignore this. */
+const haptic = (ms: number) => {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(ms);
+};
+
 interface Props {
   eventId: EventId;
   scramble: string;
@@ -105,6 +110,7 @@ export default function TimerStage({
     stopRaf();
     setDisplay(elapsed);
     setP('idle');
+    haptic(12);
 
     const penalty = inspPenalty.current;
     inspPenalty.current = 0;
@@ -141,7 +147,9 @@ export default function TimerStage({
     clearHold();
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = null;
-      if (phaseRef.current === 'holding') setP('ready');
+      if (phaseRef.current !== 'holding') return;
+      setP('ready');
+      haptic(8);
     }, settingsRef.current.holdMs);
   }, [clearHold, setP]);
 
@@ -225,6 +233,15 @@ export default function TimerStage({
     [clearHold, stopRaf, stopInspectionLoop],
   );
 
+  // A finger that slides off the timer (or the browser interrupting the gesture)
+  // must not leave the timer armed.
+  const cancelGesture = useCallback(() => {
+    clearHold();
+    if (phaseRef.current === 'holding' || phaseRef.current === 'ready') {
+      setP(inspActive.current ? 'inspecting' : 'idle');
+    }
+  }, [clearHold, setP]);
+
   const inspecting = phase === 'inspecting' || phase === 'holding' || phase === 'ready';
   const remaining = Math.max(0, Math.ceil((INSPECTION_MS - inspection) / 1000));
   const overInspected = inspection >= INSPECTION_MS;
@@ -268,16 +285,20 @@ export default function TimerStage({
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault();
+          // Keeps the release bound to the timer even if the finger drifts off it.
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // No active pointer to capture (rare); the gesture still works.
+          }
           pressDown();
         }}
         onPointerUp={(event) => {
           event.preventDefault();
           releaseHold();
         }}
-        onPointerCancel={() => {
-          clearHold();
-          if (phaseRef.current === 'holding') setP(inspActive.current ? 'inspecting' : 'idle');
-        }}
+        onPointerCancel={cancelGesture}
+        onLostPointerCapture={cancelGesture}
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className={`timer${warn ? ' warn' : ''}${display === 0 && phase === 'idle' ? ' is-empty' : ''}`}>
@@ -300,6 +321,7 @@ export default function TimerStage({
         <p className="hint">
           Hold <kbd>space</kbd> to arm, release to start, press again to stop
         </p>
+        <p className="hint touch-hint">Hold the timer to arm, release to start, tap to stop</p>
       </div>
 
       {cubeSizeForEvent(eventId) !== null && (

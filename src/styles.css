@@ -44,6 +44,8 @@ body,
 body {
   margin: 0;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
   color: var(--text);
   font-family: var(--sans);
   font-size: 14px;
@@ -59,6 +61,12 @@ button,
 input,
 select {
   font-family: inherit;
+}
+
+button,
+a,
+.solve {
+  -webkit-tap-highlight-color: transparent;
 }
 
 button:focus-visible,
@@ -81,6 +89,7 @@ kbd {
 .app {
   display: flex;
   flex-direction: column;
+  height: 100vh;
   height: 100dvh;
 }
 
@@ -89,13 +98,13 @@ kbd {
 .topbar {
   position: relative;
   z-index: 30;
-  height: 58px;
+  height: calc(58px + env(safe-area-inset-top));
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 18px 0 20px;
+  padding: env(safe-area-inset-top) max(18px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
 }
 
@@ -550,7 +559,7 @@ select option {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 20px 30px 16px;
+  padding: 20px 30px calc(16px + env(safe-area-inset-bottom));
 }
 
 .scramble {
@@ -1714,6 +1723,8 @@ select option {
     inset: 0 auto 0 0;
     z-index: 40;
     width: 284px;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
     background: var(--bg);
     border-right: 1px solid var(--line-2);
     transform: translateX(-100%);
@@ -1737,7 +1748,7 @@ select option {
   }
 
   .stage {
-    padding: 14px 16px 14px;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
   }
 
   .scramble-text {
@@ -1836,7 +1847,7 @@ select option {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 26px 26px 48px;
+  padding: 26px 26px calc(48px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -2272,4 +2283,281 @@ select option {
   justify-content: center;
   margin-top: 18px;
   text-decoration: none;
+}
+
+/* ---------- phones and touch ---------- */
+
+.touch-hint {
+  display: none;
+}
+
+@media (hover: none) {
+  .hint:not(.touch-hint) {
+    display: none;
+  }
+
+  .touch-hint {
+    display: flex;
+  }
+
+  /* Rows carry their +2 / DNF / delete controls without a hover state. */
+  .solve {
+    grid-template-columns: 28px minmax(0, 1fr) 46px auto;
+    column-gap: 6px;
+    height: auto;
+    min-height: 46px;
+    padding: 5px 6px;
+  }
+
+  .solves-head {
+    grid-template-columns: 28px minmax(0, 1fr) 46px auto;
+    column-gap: 6px;
+  }
+
+  .solve .a,
+  .solve:hover .a,
+  .solve:focus-within .a {
+    opacity: 1;
+  }
+
+  .solve-actions {
+    position: static;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    gap: 3px;
+  }
+
+  .chip-btn {
+    padding: 6px 8px;
+    font-size: 10.5px;
+  }
+
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .icon-btn.tiny {
+    width: 32px;
+    height: 32px;
+  }
+
+  .star {
+    padding: 5px;
+  }
+
+  .mini-btn,
+  .ghost-btn {
+    min-height: 38px;
+  }
+
+  .primary-btn {
+    min-height: 40px;
+  }
+
+  .avg-row,
+  .avg-time {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+}
+
+@media (max-width: 700px) {
+  .topbar {
+    height: calc(54px + env(safe-area-inset-top));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+    gap: 8px;
+  }
+
+  .brand-name,
+  .brand-sep,
+  .brand-tag {
+    display: none;
+  }
+
+  .account-btn,
+  .sync-pill {
+    display: none;
+  }
+
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .view-nav button {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+
+  .event-trigger {
+    padding: 0 6px 0 9px;
+  }
+
+  .event-trigger span {
+    max-width: 78px;
+  }
+
+  .event-list {
+    width: min(224px, calc(100vw - 20px));
+  }
+
+  .sidebar {
+    width: min(300px, 86vw);
+  }
+
+  .stage {
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .scramble {
+    gap: 7px;
+  }
+
+  .scramble-text {
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+
+  .timer {
+    font-size: clamp(54px, 21vw, 96px);
+  }
+
+  .timer-zone {
+    min-height: 160px;
+  }
+
+  .quick {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 5px;
+  }
+
+  .quick-item {
+    min-width: 0;
+    padding: 7px 8px;
+    text-align: center;
+  }
+
+  .quick-item .v {
+    font-size: 14px;
+  }
+
+  .page {
+    padding: 18px 14px calc(40px + env(safe-area-inset-bottom));
+  }
+
+  .page-head h1 {
+    font-size: 19px;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile {
+    padding: 11px 12px;
+  }
+
+  .panel {
+    padding: 14px 14px 16px;
+  }
+
+  .hist {
+    gap: 3px;
+    height: 130px;
+  }
+
+  /* 16px keeps iOS from zooming the page when a field is focused. */
+  select,
+  .rename-input,
+  .recon-input,
+  .field input {
+    font-size: 16px;
+  }
+
+  .overlay {
+    padding: 0;
+    place-items: stretch;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: 100dvh;
+    border: none;
+    border-radius: 0;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-right: max(14px, env(safe-area-inset-right));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    padding-left: max(14px, env(safe-area-inset-left));
+  }
+
+  .recon-modal {
+    max-height: 100dvh;
+  }
+
+  .recon-rotations {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .recon-rot-input {
+    flex: 1;
+    width: auto;
+  }
+
+  .swatch {
+    width: 34px;
+    height: 34px;
+  }
+
+  .setting {
+    gap: 12px;
+  }
+
+  .segmented button {
+    min-height: 34px;
+  }
+}
+
+@media (max-width: 360px) {
+  .event-trigger span {
+    max-width: 62px;
+  }
+
+  .view-nav button {
+    padding: 6px 8px;
+  }
+}
+
+@media (max-height: 520px) and (max-width: 960px) {
+  .stage {
+    padding-top: 6px;
+  }
+
+  .scramble-text {
+    font-size: 12px;
+    line-height: 1.45;
+    max-height: 3em;
+    overflow-y: auto;
+  }
+
+  .timer {
+    font-size: clamp(44px, 13vh, 84px);
+  }
+
+  .timer-zone {
+    min-height: 112px;
+    gap: 4px;
+  }
+
+  .stage-foot {
+    gap: 6px;
+  }
+
+  .quick-item {
+    padding: 5px 8px;
+  }
 }
