@@ -73,7 +73,9 @@ than pretending the scramble is random-state.
 ## Offline, installing, and the save queue
 
 `vite-plugin-pwa` turns the production build into an installable app: `manifest.webmanifest`,
-`icon.svg`, and a Workbox service worker that precaches the chunks and the whole `/cubing/` folder
+the app icons (`icon.svg`, plus `icon-192.png` and `icon-512.png` for Android and desktop, and
+`icon-180.png` as the opaque `apple-touch-icon` iOS uses), and a Workbox service worker that
+precaches the chunks and the whole `/cubing/` folder
 (the wasm is inlined in those chunks, so the folder is all it needs). `/api/*` and `/auth/*` are
 excluded from the cache, so account traffic always reaches the Worker.
 

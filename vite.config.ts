@@ -18,7 +18,9 @@ export default defineConfig({
       // build: without them a freshly installed worker waits for every tab to close first, and a
       // tab that stays open blocks the update indefinitely.
       registerType: 'prompt',
-      includeAssets: ['icon.svg'],
+      // The manifest's own icons are precached by the plugin; `includeAssets` adds the rest of the
+      // icon set, so the installed app still has its icons offline.
+      includeAssets: ['icon.svg', 'icon-180.png'],
       manifest: {
         name: 'Tempo — Speedcubing Timer',
         short_name: 'Tempo',
@@ -29,7 +31,12 @@ export default defineConfig({
         orientation: 'portrait',
         background_color: '#08090b',
         theme_color: '#08090b',
+        // PNGs first: they are what Android, desktop Chrome and iOS 16.4–18 use. iOS picks the
+        // `apple-touch-icon` link in `index.html` ahead of any of these, and only iOS 26 draws an
+        // SVG manifest icon, so the SVG is kept for the browsers that do rather than relied on.
         icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
         ],
